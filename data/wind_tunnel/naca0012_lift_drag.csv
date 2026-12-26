@@ -1,0 +1,113 @@
+source,transition,reynolds,alpha_deg,cl,cd
+Abbott & von Doenhoff 1959,natural,6000000,-17.2794,-1.25323,
+Abbott & von Doenhoff 1959,natural,6000000,-16.2296,-1.34704,
+Abbott & von Doenhoff 1959,natural,6000000,-15.8616,-1.54416,
+Abbott & von Doenhoff 1959,natural,6000000,-15.1713,-1.51805,
+Abbott & von Doenhoff 1959,natural,6000000,-14.3133,-1.44038,
+Abbott & von Doenhoff 1959,natural,6000000,-13.2811,-1.3712,
+Abbott & von Doenhoff 1959,natural,6000000,-12.2535,-1.25912,
+Abbott & von Doenhoff 1959,natural,6000000,-11.2222,-1.18135,
+Abbott & von Doenhoff 1959,natural,6000000,-10.1947,-1.06927,
+Abbott & von Doenhoff 1959,natural,6000000,-8.14138,-0.827958,
+Abbott & von Doenhoff 1959,natural,6000000,-6.25579,-0.638207,
+Abbott & von Doenhoff 1959,natural,6000000,-5.22822,-0.526128,
+Abbott & von Doenhoff 1959,natural,6000000,-4.19972,-0.422627,
+Abbott & von Doenhoff 1959,natural,6000000,-1.96944,-0.215533,
+Abbott & von Doenhoff 1959,natural,6000000,0.0,0.0,
+Abbott & von Doenhoff 1959,natural,6000000,0.940006,0.120611,
+Abbott & von Doenhoff 1959,natural,6000000,1.96944,0.215533,
+Abbott & von Doenhoff 1959,natural,6000000,2.99515,0.34477,
+Abbott & von Doenhoff 1959,natural,6000000,3.85131,0.439599,
+Abbott & von Doenhoff 1959,natural,6000000,4.87888,0.551678,
+Abbott & von Doenhoff 1959,natural,6000000,5.90831,0.6466,
+Abbott & von Doenhoff 1959,natural,6000000,7.96346,0.870758,
+Abbott & von Doenhoff 1959,natural,6000000,10.1891,1.12074,
+Abbott & von Doenhoff 1959,natural,6000000,11.0471,1.19842,
+Abbott & von Doenhoff 1959,natural,6000000,13.1088,1.36252,
+Abbott & von Doenhoff 1959,natural,6000000,16.3759,1.59591,
+Abbott & von Doenhoff 1959,natural,6000000,16.5678,1.42443,
+Abbott & von Doenhoff 1959,natural,6000000,17.2971,1.09024,
+Ladson 1988 (80 grit),tripped,6000000,-4.04,-0.4417,0.00871
+Ladson 1988 (80 grit),tripped,6000000,-2.14,-0.2385,0.008
+Ladson 1988 (80 grit),tripped,6000000,-0.05,-0.0126,0.00809
+Ladson 1988 (80 grit),tripped,6000000,2.05,0.2125,0.00816
+Ladson 1988 (80 grit),tripped,6000000,4.04,0.4316,0.00823
+Ladson 1988 (80 grit),tripped,6000000,6.09,0.6546,0.00885
+Ladson 1988 (80 grit),tripped,6000000,8.3,0.8873,0.0105
+Ladson 1988 (80 grit),tripped,6000000,10.12,1.0707,0.01201
+Ladson 1988 (80 grit),tripped,6000000,11.13,1.1685,0.01239
+Ladson 1988 (80 grit),tripped,6000000,12.12,1.2605,0.01332
+Ladson 1988 (80 grit),tripped,6000000,13.08,1.3455,0.01503
+Ladson 1988 (80 grit),tripped,6000000,14.22,1.4365,0.01625
+Ladson 1988 (80 grit),tripped,6000000,15.26,1.5129,0.019
+Ladson 1988 (80 grit),tripped,6000000,16.3,1.5739,0.02218
+Ladson 1988 (80 grit),tripped,6000000,17.13,1.6116,0.0256
+Ladson 1988 (80 grit),tripped,6000000,18.02,0.9967,0.18785
+Ladson 1988 (80 grit),tripped,6000000,19.08,1.1358,0.27292
+Ladson 1988 (120 grit),tripped,6000000,-4.01,-0.4466,0.00843
+Ladson 1988 (120 grit),tripped,6000000,-2.12,-0.2425,0.00789
+Ladson 1988 (120 grit),tripped,6000000,-0.01,-0.012,0.00811
+Ladson 1988 (120 grit),tripped,6000000,0.01,-0.0122,0.00804
+Ladson 1988 (120 grit),tripped,6000000,2.15,0.2236,0.00823
+Ladson 1988 (120 grit),tripped,6000000,4.11,0.4397,0.00879
+Ladson 1988 (120 grit),tripped,6000000,6.01,0.6487,0.00842
+Ladson 1988 (120 grit),tripped,6000000,8.08,0.8701,0.00995
+Ladson 1988 (120 grit),tripped,6000000,10.1,1.0775,0.01175
+Ladson 1988 (120 grit),tripped,6000000,11.23,1.1849,0.01248
+Ladson 1988 (120 grit),tripped,6000000,12.13,1.272,0.01282
+Ladson 1988 (120 grit),tripped,6000000,13.26,1.3699,0.01408
+Ladson 1988 (120 grit),tripped,6000000,14.3,1.4571,0.01628
+Ladson 1988 (120 grit),tripped,6000000,15.27,1.528,0.0179
+Ladson 1988 (120 grit),tripped,6000000,16.16,1.5838,0.02093
+Ladson 1988 (120 grit),tripped,6000000,17.24,1.6347,0.02519
+Ladson 1988 (120 grit),tripped,6000000,18.18,1.1886,0.25194
+Ladson 1988 (120 grit),tripped,6000000,19.25,1.1888,0.28015
+Ladson 1988 (180 grit),tripped,6000000,-3.99,-0.4363,0.00871
+Ladson 1988 (180 grit),tripped,6000000,-1.98,-0.2213,0.00792
+Ladson 1988 (180 grit),tripped,6000000,-0.03,-0.0115,0.00803
+Ladson 1988 (180 grit),tripped,6000000,0.04,-0.0013,0.00811
+Ladson 1988 (180 grit),tripped,6000000,2.0,0.2213,0.00814
+Ladson 1988 (180 grit),tripped,6000000,4.06,0.4365,0.00814
+Ladson 1988 (180 grit),tripped,6000000,6.09,0.6558,0.00851
+Ladson 1988 (180 grit),tripped,6000000,8.09,0.8689,0.00985
+Ladson 1988 (180 grit),tripped,6000000,10.18,1.0809,0.01165
+Ladson 1988 (180 grit),tripped,6000000,11.13,1.1731,0.01247
+Ladson 1988 (180 grit),tripped,6000000,12.1,1.2644,0.01299
+Ladson 1988 (180 grit),tripped,6000000,13.31,1.3676,0.01408
+Ladson 1988 (180 grit),tripped,6000000,14.08,1.4316,0.01533
+Ladson 1988 (180 grit),tripped,6000000,15.24,1.5169,0.0187
+Ladson 1988 (180 grit),tripped,6000000,16.33,1.5855,0.02186
+Ladson 1988 (180 grit),tripped,6000000,17.13,1.6219,0.02513
+Ladson 1988 (180 grit),tripped,6000000,18.21,1.0104,0.25899
+Ladson 1988 (180 grit),tripped,6000000,19.27,1.0664,0.43446
+Gregory & O'Reilly 1970,natural,2880000,0.094369,0.025713,
+Gregory & O'Reilly 1970,natural,2880000,1.97212,0.231092,
+Gregory & O'Reilly 1970,natural,2880000,2.8876,0.333789,
+Gregory & O'Reilly 1970,natural,2880000,5.93866,0.658169,
+Gregory & O'Reilly 1970,natural,2880000,9.03657,0.984876,
+Gregory & O'Reilly 1970,natural,2880000,12.1339,1.29286,
+Gregory & O'Reilly 1970,natural,2880000,13.1421,1.36745,
+Gregory & O'Reilly 1970,natural,2880000,14.127,1.44673,
+Gregory & O'Reilly 1970,natural,2880000,15.1349,1.51429,
+Gregory & O'Reilly 1970,natural,2880000,15.6742,1.55392,
+Gregory & O'Reilly 1970,natural,2880000,16.0955,1.56081,
+Gregory & O'Reilly 1970,natural,2880000,17.1059,0.956775,
+Gregory & O'Reilly 1970,natural,2880000,17.9695,0.89568,
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-1.25583,0.012713
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-1.09305,0.009865
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.860237,0.008562
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.653233,0.007519
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.549778,0.006911
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.446183,0.006562
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.342588,0.006212
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.230298,0.005948
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,-0.100665,0.005769
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.020505,0.005934
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.115637,0.005929
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.262707,0.006007
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.461945,0.006599
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.557543,0.007454
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.661509,0.007792
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,0.878463,0.009157
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,1.07854,0.011297
+Abbott & von Doenhoff 1959 (drag polar),natural,6000000,,1.26127,0.013352

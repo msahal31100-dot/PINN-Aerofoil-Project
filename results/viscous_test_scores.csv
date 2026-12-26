@@ -1,0 +1,6 @@
+model,cl_r2,cl_mae,cl_max,cd_r2,cd_mae,cd_max,cd_mape_%,cm_r2,cm_mae,cm_max
+PINN + viscous network,0.99890,0.00803,1.00294,0.98296,0.00065,0.11050,1.71209,0.99760,0.00123,0.16310
+Same network without the PINN,0.99833,0.00871,1.00559,0.97803,0.00069,0.12460,1.81158,0.99716,0.00129,0.16408
+"Gaussian process, 2500 points",0.99524,0.02359,1.10951,0.93375,0.00179,0.13348,4.91662,0.98760,0.00368,0.16078
+Flow PINN alone (no friction),0.10682,0.49470,2.91754,,,,,,,
+Thin-airfoil theory,0.63918,0.28584,2.32408,,,,,,,

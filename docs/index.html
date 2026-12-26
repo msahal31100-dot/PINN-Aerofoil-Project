@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NACA airfoil lab</title>
+<meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="polars">
+
+<header>
+  <h1>NACA airfoil lab</h1>
+  <nav id="views" aria-label="Views">
+    <button type="button" data-view="polars">Polars</button>
+    <button type="button" data-view="point">Operating point</button>
+    <button type="button" data-view="find">Find a foil</button>
+    <button type="button" data-view="accuracy">Accuracy</button>
+  </nav>
+  <div class="tools">
+    <a id="repo-link" hidden>Code</a>
+    <button type="button" id="open-export">Export</button>
+    <button type="button" id="theme" aria-label="Switch between light and dark" title="Light or dark">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- The graphs or the picture. On a phone this part stays in sight while the controls scroll. -->
+<main id="stage">
+  <section data-in="polars" aria-label="Polars">
+    <div class="picker" id="picker" role="group" aria-label="Graph">
+      <button type="button" data-graph="lift">Lift</button>
+      <button type="button" data-graph="drag">Drag</button>
+      <button type="button" data-graph="glide">Lift / drag</button>
+      <button type="button" data-graph="moment">Moment</button>
+    </div>
+    <div class="graphs" id="graphs" data-graph="lift">
+      <div id="graph-lift"></div>
+      <div id="graph-drag"></div>
+      <div id="graph-glide"></div>
+      <div id="graph-moment"></div>
+    </div>
+    <p class="legend" id="legend"></p>
+  </section>
+
+  <section data-in="point" aria-label="Operating point">
+    <div id="flow-picture" role="img" aria-label="Flow around the selected foil"><p id="colour-key"></p></div>
+    <div id="graph-pressure"></div>
+  </section>
+
+  <!-- For sections past the wind-tunnel data. -->
+  <p id="warning" role="status" hidden></p>
+</main>
+
+<!-- The number of the selected foil. -->
+<section id="number" data-in="polars point" aria-label="Selected foil">
+  <div class="number">
+    <span id="number-sample"></span>
+    <label for="naca">NACA</label>
+    <input id="naca" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" aria-describedby="naca-note">
+    <select id="known" aria-label="Examples"></select>
+  </div>
+  <p id="naca-note" role="status"></p>
+</section>
+
+<!-- The foils being compared, with their numbers at the current angle. -->
+<section id="foils" data-in="polars point" aria-label="Foils">
+  <div class="angle">
+    <label for="alpha">Angle of attack</label>
+    <input id="alpha-value" class="value" type="text" inputmode="decimal" aria-label="Angle of attack in degrees">
+    <div class="track"><input id="alpha" type="range"><span class="tick" id="alpha-tick"></span></div>
+  </div>
+  <div class="sheet"><table>
+    <thead><tr>
+      <th class="name" scope="col">Foil</th><th class="wide" scope="col">Reynolds</th>
+      <th scope="col"><abbr title="Lift coefficient">Cl</abbr></th><th scope="col"><abbr title="Drag coefficient">Cd</abbr></th>
+      <th scope="col"><abbr title="Lift divided by drag">Cl/Cd</abbr></th><th class="moment" scope="col"><abbr title="Pitching moment coefficient about the quarter chord">Cm</abbr></th>
+      <th class="wide" scope="col"><abbr title="Where the air next to the surface turns turbulent, top and bottom, in percent of the chord">Transition</abbr></th>
+      <th class="wide flow" scope="col">Flow</th><th class="end"><span class="hidden">Show or remove</span></th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="below">
+    <button type="button" id="add">Add a foil</button>
+    <p id="status" role="status"></p>
+  </div>
+</section>
+
+<!-- The shape and the Reynolds number of the selected foil, and what the graphs show. -->
+<aside id="settings" data-in="polars point" aria-label="Shape and display">
+  <svg id="outline" aria-hidden="true"></svg>
+  <div id="levers"></div>
+  <p id="meaning"></p>
+  <button type="button" id="copy-foil" class="link">Compare it at another Reynolds number</button>
+  <fieldset id="display"><legend>Display</legend></fieldset>
+</aside>
+
+<section id="find" data-in="find" aria-label="Find a foil" hidden>
+  <form id="find-form">
+    <h2>What does the wing have to do?</h2>
+    <div class="switch" role="group" aria-label="Describe it by">
+      <button type="button" id="by-wing" aria-pressed="true">Weight and speed</button>
+      <button type="button" id="by-lift" aria-pressed="false">Lift coefficient</button>
+    </div>
+    <div class="fields" id="fields-wing">
+      <label>Weight <span><input id="f-mass" type="number" step="any" value="750">kg</span></label>
+      <label>Speed <span><input id="f-speed" type="number" step="any" value="180">km/h</span></label>
+      <label>Wing area <span><input id="f-area" type="number" step="any" value="15">m²</span></label>
+      <label>Chord <span><input id="f-chord" type="number" step="any" value="1.5">m</span></label>
+    </div>
+    <div class="fields" id="fields-lift" hidden>
+      <label>Lift coefficient <span><input id="f-cl" type="number" step="any" value="0.5"></span></label>
+      <label>Reynolds number <span><input id="f-re" type="number" step="any" value="3">million</span></label>
+    </div>
+    <div class="fields">
+      <label>Thinnest <span><input id="f-thin" type="number" value="12">%</span></label>
+      <label>Thickest <span><input id="f-thick" type="number" value="18">%</span></label>
+      <label>Room before stall <span><input id="f-room" type="number" value="6">°</span></label>
+    </div>
+    <label class="check"><input id="f-beyond" type="checkbox"> Include sections beyond 4424, which are calculated only</label>
+    <button type="submit" class="main">Find foils</button>
+    <p id="find-note" role="status"></p>
+  </form>
+  <div class="matches"><table hidden>
+    <thead><tr><th class="name" scope="col">Foil</th><th scope="col">Angle</th><th scope="col">Cd</th><th scope="col">Cl/Cd</th><th class="wide" scope="col">Cm</th><th scope="col">Before stall</th><th><span class="hidden">Open</span></th></tr></thead>
+    <tbody id="matches"></tbody>
+  </table></div>
+</section>
+
+<section id="accuracy" data-in="accuracy" aria-label="Accuracy" hidden>
+  <h2>How close is it to a real wind tunnel?</h2>
+  <p id="trust-intro"></p>
+  <div class="proof">
+    <figure><div id="graph-measured"></div><figcaption id="cap-measured"></figcaption></figure>
+    <figure><div id="graph-clmax"></div><figcaption id="cap-clmax"></figcaption></figure>
+  </div>
+  <dl id="facts"></dl>
+  <h2>Beyond NACA 4424</h2>
+  <p id="trust-beyond"></p>
+  <h2>What it cannot do</h2>
+  <ul id="limits"></ul>
+  <p class="credit">Built by Mohammed Sahal Shaikh. The flow and the pressure come from a physics-informed neural network that solves ideal flow. Lift, drag and moment add a second network trained on XFoil. Both run in your browser. The layout follows XFLR5.</p>
+</section>
+
+<dialog id="export" aria-labelledby="export-title">
+  <form method="dialog"><h2 id="export-title">Export</h2><button aria-label="Close">×</button></form>
+  <p id="export-note"></p>
+  <ul id="exports"></ul>
+</dialog>
+<p id="toast" role="status"></p>
+
+<script src="model.js"></script>
+<script src="engine.js"></script>
+<script src="foil.js"></script>
+<script src="graph.js"></script>
+<script src="flowview.js"></script>
+<script src="files.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

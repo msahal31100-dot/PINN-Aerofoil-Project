@@ -1,0 +1,6 @@
+numpy>=2.0
+pandas>=2.2.2
+matplotlib>=3.9
+torch>=2.4
+scikit-learn>=1.5     # only for the Gaussian-process baseline
+pytest>=8.0           # only for the tests

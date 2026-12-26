@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Trial runs and checkpoints
+models/*_quick.pt
+models/*_checkpoint.pt
+results/*_quick_training.csv
+data/trial_*.csv
+flow.png
+
+# XFoil on Windows, if you keep it inside the project
+tools/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
