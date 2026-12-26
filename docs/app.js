@@ -5,8 +5,8 @@
  *   changed()    asks for a redraw on the next animation frame
  *   refresh()    draws what is on screen, and nothing else, so the sliders stay smooth
  *
- * The maths is in engine.js and foil.js, the graphs in graph.js, the flow picture in flowview.js
- * and the export formats in files.js. Settings you may want to edit are right below.
+ * The maths is in engine.js and foil.js, the graphs in graph.js, the flow picture in flowview.js,
+ * the export formats in files.js and the tour in tour.js. Settings you may want to edit are right below.
  */
 (function () {
   'use strict';
@@ -392,7 +392,7 @@
     const range = node('input', { type: 'range', id: `lever-${key}` });
     const value = node('input', { class: 'value', type: 'text', inputmode: 'decimal', 'aria-label': `${label}, typed` });
     const tick = node('span', { class: 'tick' }), track = node('div', { class: 'track' }, range, tick);
-    const row = node('div', { class: 'lever' }, node('label', { for: range.id }, label), value, track);
+    const row = node('div', { class: 'lever', id: `row-${key}` }, node('label', { for: range.id }, label), value, track);
     if (tested) {
       const share = steps.indexOf(tested) / (steps.length - 1);
       placeTick(tick, share, `tested to ${tested}%`);
@@ -635,8 +635,6 @@
     const f = selected().data, foils = shownFoils().map(o => o.data), name = `naca${f.name}`;
     const chord = node('input', { type: 'number', min: '1', value: '1000', 'aria-label': 'Chord in millimetres' });
     const mm = () => Math.max(1, parseFloat(chord.value) || 1000);
-    const command = `python -m src.predict ${f.name} --alpha ${state.alpha} --re ${f.re.toExponential().replace('+', '')}`;
-    const words = command.split(' ').flatMap(word => [node('span', {}, word), ' ']);
     const item = (title, text, buttons) => node('li', {},
       node('div', {}, node('b', {}, title), node('p', {}, ...text)),
       node('div', { class: 'buttons' }, ...Object.entries(buttons).map(([label, job]) => node('button', { type: 'button', onclick: job }, label))));
@@ -652,8 +650,7 @@
         { Save: () => save(Files.points(f, mm()), `${name}_${Math.round(mm())}mm.txt`), Copy: () => copy(Files.points(f, mm())) }),
       item('Table', [`Every angle, ${foils.length === 1 ? 'this foil' : `the ${foils.length} foils in the graphs`}. For Excel or Python.`],
         { Save: () => save(Files.table(foils), `naca${foils.map(o => o.name).join('_')}.csv`), Copy: () => copy(Files.table(foils, '\t')) }),
-      item('Picture of the flow', [`At ${degrees(state.alpha)}, as a PNG.`], { Save: savePicture }),
-      item('The same case in Python', [node('code', {}, ...words)], { Copy: () => copy(command) }));
+      item('Picture of the flow', [`At ${degrees(state.alpha)}, as a PNG.`], { Save: savePicture }));
     $('export').showModal();
   });
   $('export').addEventListener('click', e => { if (e.target === $('export')) $('export').close(); });
@@ -692,12 +689,6 @@
   }
 
   // ================================================================ start
-  // On GitHub Pages the address gives the repository away: user.github.io/repo
-  if (location.hostname.endsWith('.github.io')) {
-    $('repo-link').href = `https://github.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}`;
-    $('repo-link').hidden = false;
-  }
-
   const root = document.documentElement, darkSystem = matchMedia('(prefers-color-scheme: dark)');
   $('theme').addEventListener('click', () => {
     const now = root.dataset.theme || (darkSystem.matches ? 'dark' : 'light');
@@ -717,4 +708,11 @@
   if (!readAddress()) addFoil(START);
   openGraph(state.graph);
   openView(state.view);
+
+  // First-time visitors are greeted with a picture of the real thing: NACA 4412 at 8 degrees.
+  function drawPicture(host) {
+    const { flow } = new Foil({ camber: 4, position: 4, thickness: 12, re: START.re });
+    new FlowView(host).draw(flow, { angle: 8, tilt: 8, colour: 'pressure', lines: true, line: cssColour({ colour: 0 }) });
+  }
+  new Tour({ view: () => state.view, openView, drawPicture }).greet();
 })();

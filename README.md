@@ -14,6 +14,7 @@ download this repository and open `docs/index.html`. Nothing to install.
 - **Find a foil** goes the other way, from weight and speed to the sections that need the least drag.
 - **Accuracy** says how close all this is to a wind tunnel, and where it is not.
 - **Export** saves the outline and the polar for XFLR5, points for CAD, a table, and the picture.
+- **?** is a tour of about a minute. It also greets everyone who opens the page for the first time.
 
 ## What is inside
 
@@ -224,6 +225,7 @@ it is live. With a free GitHub account the repository has to be public for this.
 | Reynolds steps, examples, wording on the page | the settings at the top of `docs/app.js` |
 | colours and layout | the variables at the top of `docs/style.css` |
 | graphs, flow picture, export formats | `docs/graph.js`, `docs/flowview.js`, `docs/files.js` |
+| the greeting and the tour | `GREETING` and `STEPS` at the top of `docs/tour.js` |
 
 After training again, run steps 5 and 6, then `python -m pytest`. One test runs the page's JavaScript next to the
 Python code and fails if they disagree.

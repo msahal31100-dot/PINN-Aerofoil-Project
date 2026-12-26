@@ -6,7 +6,7 @@
 <meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body data-view="polars">
 
@@ -19,9 +19,9 @@
     <button type="button" data-view="accuracy">Accuracy</button>
   </nav>
   <div class="tools">
-    <a id="repo-link" hidden>Code</a>
     <button type="button" id="open-export">Export</button>
-    <button type="button" id="theme" aria-label="Switch between light and dark" title="Light or dark">
+    <button type="button" id="open-tour" class="icon" aria-label="Show me how this page works" title="How this page works">?</button>
+    <button type="button" id="theme" class="icon" aria-label="Switch between light and dark" title="Light or dark">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z"/></svg>
     </button>
   </div>
@@ -151,12 +151,32 @@
 </dialog>
 <p id="toast" role="status"></p>
 
-<script src="model.js"></script>
-<script src="engine.js"></script>
-<script src="foil.js"></script>
-<script src="graph.js"></script>
-<script src="flowview.js"></script>
-<script src="files.js"></script>
-<script src="app.js"></script>
+<!-- The tour: greets first-time visitors and shows them around. Its texts are in tour.js. -->
+<div id="tour" hidden>
+  <div class="shade"></div>
+  <div class="ring"></div>
+  <div class="tour-card" role="dialog" tabindex="-1" aria-labelledby="tour-title" aria-describedby="tour-text tour-note">
+    <div id="tour-picture" aria-hidden="true"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <p id="tour-note"></p>
+    <div class="tour-foot">
+      <span id="tour-count"></span>
+      <button type="button" class="link" id="tour-skip">Skip</button>
+      <button type="button" id="tour-back">Back</button>
+      <button type="button" class="main" id="tour-next">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
+<script src="model.js?v=2"></script>
+<script src="engine.js?v=2"></script>
+<script src="foil.js?v=2"></script>
+<script src="graph.js?v=2"></script>
+<script src="flowview.js?v=2"></script>
+<script src="files.js?v=2"></script>
+<script src="tour.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

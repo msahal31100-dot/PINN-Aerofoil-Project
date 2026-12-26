@@ -131,6 +131,8 @@ were taken from any of them.
 - **Streamlines are contour lines.** The PINN gives the stream function, and a streamline is a line on which it keeps its value. So the page
   draws them like height lines on a map, with no particles to trace.
 - **Rough while you drag, fine when you stop.** The picture uses fewer cells while a slider moves and is redrawn 0.14 seconds after it stops.
+- **The tour is one dark sheet with holes.** The holes are cut out of the sheet itself (`clip-path`), so the lit parts of the page can still be
+  used. It looks before every frame whether something has moved, because a thicker airfoil pushes the sliders down.
 
 ## 8. Questions worth being ready for
 
