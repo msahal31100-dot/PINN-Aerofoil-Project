@@ -6,7 +6,7 @@
 <meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-view="polars">
 <noscript>
@@ -67,7 +67,7 @@
   <div class="number">
     <span id="number-sample"></span>
     <label for="naca">NACA</label>
-    <input id="naca" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" aria-describedby="naca-note">
+    <input id="naca" aria-label="NACA number" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" aria-describedby="naca-note">
     <select id="known" aria-label="Examples"></select>
   </div>
   <p id="naca-note" role="status"></p>
@@ -178,13 +178,13 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=4"></script>
-<script src="engine.js?v=4"></script>
-<script src="foil.js?v=4"></script>
-<script src="graph.js?v=4"></script>
-<script src="flowview.js?v=4"></script>
-<script src="files.js?v=4"></script>
-<script src="tour.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="model.js?v=5"></script>
+<script src="engine.js?v=5"></script>
+<script src="foil.js?v=5"></script>
+<script src="graph.js?v=5"></script>
+<script src="flowview.js?v=5"></script>
+<script src="files.js?v=5"></script>
+<script src="tour.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

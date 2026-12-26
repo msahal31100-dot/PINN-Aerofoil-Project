@@ -450,14 +450,17 @@
   });
 
   // ---- the number field and the list of examples
-  const field = $('naca');
+  const field = $('naca'), hasMouse = matchMedia('(pointer: fine)');
   field.addEventListener('focus', () => field.select());
   field.addEventListener('input', () => {
     field.value = field.value.replace(/\D/g, '').slice(0, 5);
     const shape = field.value.length < 4 ? null : readNumber(field.value), wrong = Boolean(shape && shape.error);
     field.toggleAttribute('aria-invalid', wrong);
     if (wrong) $('naca-note').textContent = shape.error;
-    else if (shape) reshape(shape);
+    else if (shape) {
+      reshape(shape);
+      if (!hasMouse.matches) field.blur();                    // closes the keyboard of a phone, so that the curves can be seen
+    }
   });
   field.addEventListener('keydown', e => { if (e.key === 'Enter') field.blur(); });
   field.addEventListener('blur', () => { field.removeAttribute('aria-invalid'); changed(); });
@@ -761,7 +764,7 @@
   }
   /** On a blank page the cursor waits in the number field. Not on touch screens, where that opens the keyboard. */
   function startTyping() {
-    if (!state.foils.length && DISPLAY[state.view] && matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+    if (!state.foils.length && DISPLAY[state.view] && hasMouse.matches) field.focus({ preventScroll: true });
   }
   const tour = new Tour({ view: () => state.view, openView, drawPicture, borrowFoil, giveBackFoil, closed: startTyping });
   if (!tour.greet()) startTyping();
