@@ -6,8 +6,8 @@ compare it with others, and see polars, pressure and flow follow the sliders.
 
 ![The web page](figures/08_web_page.png)
 
-**Try it:** [msahal31100-dot.github.io/PINN-Aerofoil-Project](https://msahal31100-dot.github.io/PINN-Aerofoil-Project/), or
-download this repository and open `docs/index.html`. Nothing to install.
+**Try it:** [msahal31100-dot.github.io/portfolio/airfoil-lab](https://msahal31100-dot.github.io/portfolio/airfoil-lab/), or
+download this repository and open `docs/index.html`. Nothing to install. It opens blank: type a number and the curves appear.
 
 - **Polars** compares up to six foils: lift, drag, lift/drag and moment. Drag along a graph to change the angle of attack.
 - **Operating point** shows the flow and the surface pressure at that angle.
@@ -192,6 +192,7 @@ The trained networks are in `models/`, so this is only needed after changing som
 | 4. Train the viscous network | `python -m src.train_viscous --baselines` | 15 min |
 | 5. Check it | `python -m src.validate` | 1 min |
 | 6. Update the web page | `python -m src.export_web` | seconds |
+| 7. Pack the page for the website (needs [Node.js](https://nodejs.org)) | `python -m src.build_page` | seconds |
 
 Step 2 only runs what is not saved in `data/` yet, so after changing the airfoils it fills in the new ones (`--fresh` starts from
 nothing). To try a step without touching the trained networks, add `--limit 5` to step 2 or `--quick` to step 3 or 4. No XFoil
@@ -210,8 +211,14 @@ export LD_PRELOAD=$PWD/nofpe.so
 
 ### Put the page online
 
-On GitHub: Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/docs`, Save. A minute later
-it is live. With a free GitHub account the repository has to be public for this.
+The page lives in the public portfolio repository, so this one can be private. After a change in `docs/`, step 7 packs the
+page into one file without comments or readable code, straight into a copy of the portfolio next to this folder:
+
+```bash
+python -m src.build_page ../portfolio/airfoil-lab/index.html
+```
+
+Commit and push the portfolio, and a minute later the new page is live.
 
 ## Where to change things
 
@@ -227,7 +234,7 @@ it is live. With a free GitHub account the repository has to be public for this.
 | graphs, flow picture, export formats | `docs/graph.js`, `docs/flowview.js`, `docs/files.js` |
 | the greeting and the tour | `GREETING` and `STEPS` at the top of `docs/tour.js` |
 
-After training again, run steps 5 and 6, then `python -m pytest`. One test runs the page's JavaScript next to the
+After training again, run steps 5 to 7, then `python -m pytest`. One test runs the page's JavaScript next to the
 Python code and fails if they disagree.
 
 ## Folders
@@ -238,7 +245,7 @@ models/      trained weights
 data/        the airfoil set, XFoil results, wind-tunnel measurements
 results/     accuracy tables, written by the scripts
 figures/     figures used in this README
-docs/        the web page (GitHub Pages serves this folder)
+docs/        the web page, readable. Step 7 makes the published one from it
 tests/       python -m pytest
 notebooks/   training on Google Colab
 ```

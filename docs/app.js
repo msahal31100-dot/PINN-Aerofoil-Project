@@ -15,7 +15,8 @@
 
   // ================================================================ settings
   const RE_STEPS = [2e5, 3e5, 5e5, 7e5, 1e6, 1.5e6, 2e6, 3e6, 4e6, 5e6, 6e6, 7e6, 8e6, 9e6, 1e7];
-  const START = { camber: 2, position: 4, thickness: 12, re: 3e6 };
+  const START = { re: 3e6, alpha: 4 };                        // for the first foil. The page itself opens blank
+  const TOUR_FOIL = '2412';                                   // what the tour borrows if nobody has picked a foil yet
   const NEXT_FOILS = ['4412', '0012', '2415', '4415', '6412', '0009', '4424'];      // "Add a foil" offers them in this order
   const NOTES = {                                             // shown behind the number in the list of examples
     2412: 'Cessna 150 and 172 wing root', 4412: 'Aeronca Champion wing',
@@ -28,7 +29,7 @@
 
   // ================================================================ state
   const state = {
-    foils: [], selected: 0, alpha: 4,
+    foils: [], selected: 0, alpha: START.alpha,               // no foils: a blank page
     view: 'polars',                                           // polars, point, find or accuracy
     graph: 'lift',                                            // the one a phone shows
     show: { tunnel: true, stall: true, ideal: false, colour: 'pressure', lines: true, arrows: false, transition: true },
@@ -44,7 +45,7 @@
 
   function removeFoil(entry) {
     state.foils = state.foils.filter(f => f !== entry);
-    if (entry.id === state.selected) state.selected = state.foils[0].id;
+    if (entry.id === state.selected && state.foils.length) state.selected = state.foils[0].id;
     changed();
   }
 
@@ -54,8 +55,9 @@
   /** The same with the selected foil last, so that it is drawn on top. */
   const inDrawingOrder = () => [...shownFoils().filter(f => f !== selected()), selected()];
 
-  /** Change the shape or the Reynolds number of the selected foil. */
+  /** Change the shape or the Reynolds number of the selected foil. On a blank page a number brings the first foil. */
   function reshape(part) {
+    if (!state.foils.length) { addFoil({ re: START.re, ...part }); changed(); return; }
     const { camber, position, thickness, re } = selected().data;
     const shape = { camber, position, thickness, re, ...part };
     shape.thickness = Math.min(shape.thickness, thickest(shape.camber, shape.position));
@@ -70,30 +72,33 @@
 
   // ---- the address keeps everything, so a link or a reload brings it back: #2412@3000,6412@1000&a=4&v=point
   function readAddress() {
-    const [list, ...rest] = location.hash.slice(1).split('&');
-    const foils = list.split(',').map(text => {
+    const parts = location.hash.slice(1).split('&'), extra = Object.fromEntries(parts.map(text => text.split('=')));
+    const foils = parts[0].split(',').map(text => {
       const [name, re] = text.split('@');
       return { ...readNumber(name || ''), re: clip(1000 * re || START.re, RE_STEPS[0], RE_STEPS.at(-1)) };
     }).filter(shape => !shape.error);
-    if (!foils.length) return false;
+    const hasView = ['polars', 'point', 'find', 'accuracy'].includes(extra.v);
 
-    const extra = Object.fromEntries(rest.map(text => text.split('=')));
-    state.foils = [];
-    foils.slice(0, MOST_FOILS).forEach(shape => addFoil(shape, false));
-    state.selected = (state.foils[+extra.s || 0] || state.foils[0]).id;
+    if (foils.length) {
+      state.foils = [];
+      foils.slice(0, MOST_FOILS).forEach(shape => addFoil(shape, false));
+      state.selected = (state.foils[+extra.s || 0] || state.foils[0]).id;
+    }
     if (Number.isFinite(+extra.a)) state.alpha = clip(+extra.a, ALPHA.min, ALPHA.max);
-    if (['polars', 'point', 'find', 'accuracy'].includes(extra.v)) state.view = extra.v;
-    return true;
+    if (hasView) state.view = extra.v;
+    return foils.length > 0 || hasView;
   }
 
   let addressTimer;
   function writeAddress() {
     clearTimeout(addressTimer);
+    if (state.borrowed) return;                               // the tour's own foil is not the visitor's choice
     addressTimer = setTimeout(() => {
       const list = state.foils.map(f => `${f.data.name}@${Math.round(f.data.re / 1000)}`).join(',');
-      const at = state.foils.indexOf(selected());
-      const address = `#${list}&a=${state.alpha}` + (state.view === 'polars' ? '' : `&v=${state.view}`) + (at ? `&s=${at}` : '');
-      if (address !== location.hash) replaceAddress(address);
+      const at = state.foils.indexOf(selected()), view = state.view === 'polars' ? '' : `v=${state.view}`;
+      const parts = list ? [list, `a=${state.alpha}`, view, at ? `s=${at}` : ''] : [view];
+      const hash = parts.filter(Boolean).map((text, i) => (i ? '&' : '#') + text).join('');
+      if (hash !== location.hash) replaceAddress(hash || location.pathname + location.search);
     }, 500);
   }
   function replaceAddress(address) {
@@ -176,6 +181,22 @@
     return [[zeroLift, 0], [linearEnd, (linearEnd - zeroLift) * slope], [stall, clmax]];
   }
 
+  const angleAxis = { min: ALPHA.min, max: ALPHA.max, step: 4, format: minus };
+
+  /** Before the first number: the same graphs with nothing in them, and a hint where to start. */
+  function drawBlank() {
+    const lift = { min: -1, max: 2, step: 0.5, format: short(1) };
+    graphs.lift.draw({ x: angleAxis, y: lift });
+    graphs.drag.draw({ x: { min: 0, max: 0.02, step: 0.005, format: short(4) }, y: lift });
+    graphs.glide.draw({ x: angleAxis, y: { min: 0, max: 150, step: 50 } });
+    graphs.moment.draw({ x: angleAxis, y: { min: -0.1, max: 0.05, step: 0.05, format: short(2) } });
+    graphs.pressure.draw({ x: { min: 0, max: 100, step: 20 }, y: { min: -1.5, max: 1, step: 0.5, flip: true, format: short(1) } });
+    $('rows').replaceChildren();
+    $('legend').textContent = '\u00a0';                       // holds its line, so that nothing jumps when the first curve comes
+    if (document.activeElement !== field) field.value = '';
+    if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = 'Type four digits, or pick one from Examples.';
+  }
+
   function drawPolars() {
     const { alpha, show } = state, main = selected(), order = inDrawingOrder();
     const onScreen = name => !isPhone.matches || state.graph === name;
@@ -193,7 +214,6 @@
     const tunnel = show.tunnel
       ? order.map(f => ({ colour: f.colour, name: f.data.name, points: tunnelLift(f.data) })).filter(d => d.points.length) : [];
     const measured = tunnel.flatMap(d => d.points).filter(([a]) => a >= ALPHA.min && a <= ALPHA.max).map(([, lift]) => lift);
-    const angleAxis = { min: ALPHA.min, max: ALPHA.max, step: 4, format: minus };
     const liftAxis = { ...Graph.axis([...all(answers, cl), ...measured], 0.5, { min: -0.5, max: 1.5, most: 7 }), format: short(1) };
 
     if (onScreen('lift')) {
@@ -331,9 +351,16 @@
     return `XFoil finds no steady flow for ${f.name} above ${degrees(last)}, so there is no stall estimate.`;
   }
 
+  // The rows are rebuilt after every change. While one is held down it has to stay, or the click on it gets lost.
+  let pressing = false;
+  $('rows').addEventListener('pointerdown', () => { pressing = true; });
+  for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => setTimeout(() => {
+    if (pressing) { pressing = false; changed(); }
+  }));
+
   function drawTable() {
     const full = state.foils.length >= MOST_FOILS, f = selected().data, condition = f.condition(state.alpha);
-    $('rows').replaceChildren(...state.foils.map(foilRow));
+    if (!pressing) $('rows').replaceChildren(...state.foils.map(foilRow));
     $('foils').classList.toggle('only', state.foils.length === 1);
     $('add').disabled = $('copy-foil').disabled = full;
     $('add').title = full ? 'Six at most. Remove one first.' : '';
@@ -509,10 +536,15 @@
     requestAnimationFrame(() => { waiting = false; refresh(); });
   }
   function refresh() {
+    const blank = !state.foils.length;
+    document.body.classList.toggle('blank', blank);           // style.css hides the table and the sliders
+    $('open-export').disabled = blank;
     writeAddress();
     if (!DISPLAY[state.view]) return;                         // the search and the accuracy page do not depend on the foils
+    drawWarning();
+    if (blank) { drawBlank(); return; }
     if (state.view === 'polars') drawPolars(); else drawPoint();
-    drawTable(); drawWarning(); drawSettings();
+    drawTable(); drawSettings();
   }
 
   // ================================================================ find a foil
@@ -705,7 +737,7 @@
   if (hot && hot.snapshot) hot.snapshot(() => ({ hash: location.hash }));
   if (hot && hot.data && hot.data.hash && !location.hash) replaceAddress(hot.data.hash);
 
-  if (!readAddress()) addFoil(START);
+  readAddress();                                              // a shared link brings its foils, any other page is blank
   openGraph(state.graph);
   openView(state.view);
 
@@ -714,5 +746,23 @@
     const { flow } = new Foil({ camber: 4, position: 4, thickness: 12, re: START.re });
     new FlowView(host).draw(flow, { angle: 8, tilt: 8, colour: 'pressure', lines: true, line: cssColour({ colour: 0 }) });
   }
-  new Tour({ view: () => state.view, openView, drawPicture }).greet();
+  // On a blank page the tour has nothing to show. It borrows a foil after the first step and gives it back at the end.
+  function borrowFoil() {
+    if (state.foils.length) return;
+    addFoil({ ...readNumber(TOUR_FOIL), re: START.re });
+    state.borrowed = true;
+    refresh();
+  }
+  function giveBackFoil() {
+    if (!state.borrowed) return;
+    state.borrowed = false;
+    if (state.foils.length === 1) { state.foils = []; state.alpha = START.alpha; }          // unless the visitor added some
+    refresh();
+  }
+  /** On a blank page the cursor waits in the number field. Not on touch screens, where that opens the keyboard. */
+  function startTyping() {
+    if (!state.foils.length && DISPLAY[state.view] && matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+  }
+  const tour = new Tour({ view: () => state.view, openView, drawPicture, borrowFoil, giveBackFoil, closed: startTyping });
+  if (!tour.greet()) startTyping();
 })();

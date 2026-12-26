@@ -6,9 +6,13 @@
 <meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-view="polars">
+<noscript>
+  <style>body > :not(noscript) { display: none !important; }</style>
+  <p style="max-width: 34em; margin: 40px auto; padding: 0 20px">This page needs JavaScript. If you opened it as a file, use a browser such as Chrome, Edge, Firefox or Safari. An iPhone or iPad cannot run it from a file.</p>
+</noscript>
 
 <header>
   <h1>NACA airfoil lab</h1>
@@ -41,12 +45,16 @@
       <div id="graph-drag"></div>
       <div id="graph-glide"></div>
       <div id="graph-moment"></div>
+      <label class="empty" for="naca"><span>Type a NACA number to see its curves</span></label>
     </div>
     <p class="legend" id="legend"></p>
   </section>
 
   <section data-in="point" aria-label="Operating point">
-    <div id="flow-picture" role="img" aria-label="Flow around the selected foil"><p id="colour-key"></p></div>
+    <div id="flow-picture" role="img" aria-label="Flow around the selected foil">
+      <p id="colour-key"></p>
+      <label class="empty" for="naca"><span>Type a NACA number to see the air around it</span></label>
+    </div>
     <div id="graph-pressure"></div>
   </section>
 
@@ -170,13 +178,13 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=3"></script>
-<script src="engine.js?v=3"></script>
-<script src="foil.js?v=3"></script>
-<script src="graph.js?v=3"></script>
-<script src="flowview.js?v=3"></script>
-<script src="files.js?v=3"></script>
-<script src="tour.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="model.js?v=4"></script>
+<script src="engine.js?v=4"></script>
+<script src="foil.js?v=4"></script>
+<script src="graph.js?v=4"></script>
+<script src="flowview.js?v=4"></script>
+<script src="files.js?v=4"></script>
+<script src="tour.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

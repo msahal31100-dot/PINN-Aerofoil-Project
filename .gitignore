@@ -15,6 +15,9 @@ results/*_quick_training.csv
 data/trial_*.csv
 flow.png
 
+# The finished page, made by step 7
+build/
+
 # XFoil on Windows, if you keep it inside the project
 tools/
 

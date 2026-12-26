@@ -15,7 +15,7 @@ WIND_TUNNEL_DIR = DATA_DIR / "wind_tunnel"         # published NACA measurements
 MODELS_DIR = ROOT / "models"
 RESULTS_DIR = ROOT / "results"
 FIGURES_DIR = ROOT / "figures"
-WEB_DIR = ROOT / "docs"                            # GitHub Pages serves this folder
+WEB_DIR = ROOT / "docs"                            # the readable web page, packed for the website by build_page.py
 
 # ---- Airfoil family (all values are fractions of chord) ---------------------
 # What the web page offers: NACA 0006 to 9740.

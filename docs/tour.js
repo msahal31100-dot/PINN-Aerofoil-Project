@@ -1,11 +1,12 @@
 /* The tour: a greeting for first-time visitors, then a few short steps. Each step shades the page except
  * for the parts it is about. Those stay usable, so people can try things while they read.
  *
- *   const tour = new Tour({ view, openView, drawPicture });
- *   tour.greet()     the greeting, unless this visitor has closed it before
+ *   const tour = new Tour({ view, openView, drawPicture, borrowFoil, giveBackFoil, closed });
+ *   tour.greet()     the greeting, unless this visitor has closed it before. Says whether it opened
  *   tour.start()     what the "?" button does: straight to the first step
  *
  * view() names the open tab, openView(name) changes it, drawPicture(host) fills the greeting's picture.
+ * borrowFoil() puts an example on a blank page, giveBackFoil() takes it away again, closed() runs at the end.
  * The texts are right below, the markup is at the end of index.html.
  */
 (function (root) {
@@ -26,10 +27,9 @@
   // onPhone    what is different on a small screen
   const STEPS = [
     {
-      view: 'polars', target: '#number', also: '#graph-lift', title: 'Pick an airfoil',
+      view: 'polars', target: '#number', also: '#stage', title: 'Pick an airfoil',
       text: 'Type a four-digit NACA number. 2412 is curved by 2%, most of all at 40% of its length, and 12% thick.',
-      note: 'Try 4415, or choose one from Examples.',
-      onPhone: { also: '#graphs' },
+      note: 'Try 2412, or choose one from Examples.',
     },
     {
       view: 'polars', target: '.angle', room: 6, also: '#graph-lift', title: 'Tilt it into the wind',
@@ -59,12 +59,12 @@
       view: 'polars', target: 'header', also: '.below', title: 'There is more',
       text: 'Add a foil compares up to six airfoils. Up here, Find a foil suggests airfoils for an aircraft, '
         + 'and Accuracy shows how close all this is to a real wind tunnel.',
-      note: 'The ? starts this tour again.',
+      note: 'Now it is your turn. The ? starts this tour again.',
     },
   ];
 
-  // The browser remembers who has seen the greeting. Where it may not, people are greeted again.
-  const SEEN = 'naca-airfoil-lab-tour';
+  // The browser remembers who has seen the greeting at this address. Where it may not, people are greeted again.
+  const SEEN = `naca-airfoil-lab-tour ${location.pathname}`;
   const isNew = () => { try { return !localStorage.getItem(SEEN); } catch (_) { return true; } };
   const remember = () => { try { localStorage.setItem(SEEN, 'seen'); } catch (_) { /* a private window, for example */ } };
 
@@ -73,8 +73,8 @@
   const GAP = 12;                                              // between the card and everything else
 
   class Tour {
-    constructor({ view, openView, drawPicture }) {
-      Object.assign(this, { view, openView, drawPicture });
+    constructor(page) {
+      Object.assign(this, page);                               // view, openView and the others named above
       this.box = $('tour');
       this.card = this.box.querySelector('.tour-card');
       this.shade = this.box.querySelector('.shade');
@@ -98,7 +98,10 @@
 
     get isOpen() { return !this.box.hidden; }
 
-    greet() { if (isNew()) this.show(-1); }
+    greet() {
+      if (isNew()) this.show(-1);
+      return this.isOpen;
+    }
 
     start() { this.show(0); }
 
@@ -110,6 +113,7 @@
       this.box.hidden = false;
       const greeting = number < 0, last = number === STEPS.length - 1;
       const step = greeting ? GREETING : { ...STEPS[number], ...(isPhone() && STEPS[number].onPhone) };
+      if (number > 0) this.borrowFoil(); else this.giveBackFoil();                          // after the first step there has to be a foil
       if (step.view && step.view !== this.view()) this.openView(step.view);
       this.opened = this.view();
 
@@ -137,9 +141,11 @@
       remember();
       this.box.hidden = true;
       cancelAnimationFrame(this.frame);
+      this.giveBackFoil();
       if (this.view() === this.opened && this.opened !== this.before) this.openView(this.before);
       if (this.number >= 0) scrollTo(0, 0);
       $('open-tour').focus({ preventScroll: true });
+      this.closed();
     }
 
     /** Scroll to the part the step is about. On phones the graph stays at the top, so it goes right below that. */

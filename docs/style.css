@@ -85,7 +85,7 @@ nav button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink)
 /* ================================================================ graphs */
 #stage { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
 #stage > section { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.graphs { display: grid; flex: 1; grid-template: 1fr 1fr / 1fr 1fr; gap: 1px; min-height: 0; background: var(--line); }
+.graphs { position: relative; display: grid; flex: 1; grid-template: 1fr 1fr / 1fr 1fr; gap: 1px; min-height: 0; background: var(--line); }
 .graph { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 8px 6px 6px; background: var(--panel); }
 .graph h3 { padding: 0 8px; }
 .plot { position: relative; flex: 1; min-height: 0; }
@@ -162,7 +162,7 @@ td, tbody th { height: var(--row); padding: 0 8px; border-top: 1px solid var(--g
 .sample { flex: none; width: 24px; height: 10px; stroke-width: 2.5; }
 .drop { width: 34px; min-height: 34px; margin-left: 4px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 20px; line-height: 1; }
 .drop:hover { color: var(--red); }
-.only .end { display: none; }                                           /* one foil: nothing to hide or remove */
+.only .end input { display: none; }                                     /* one foil: nothing to hide */
 .below { display: flex; align-items: center; gap: 6px 16px; padding-top: 6px; border-top: 1px solid var(--grid); }
 .below button { flex: none; }
 #status { color: var(--soft); }
@@ -242,6 +242,18 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
 #toast { position: fixed; right: 0; bottom: 20px; left: 0; z-index: 9; width: fit-content; max-width: calc(100vw - 24px); margin: auto; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--panel); }
 #toast:empty { display: none; }
 
+/* ================================================================ a blank page, before the first number */
+.empty { display: none; }
+.blank { background: var(--panel); }
+.blank .empty { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: 12px; color: var(--soft); text-align: center; cursor: text; }
+.blank .graphs > .empty { inset: 0 50% 50% 0; display: grid; padding: 30px 20px 40px 54px; }             /* inside the axes of the first graph */
+.empty span { padding: 6px 10px; background: var(--panel); }
+.blank #foils, .blank #settings > *, .blank #colour-key, .blank #number-sample { display: none; }
+.blank #flow-picture canvas { visibility: hidden; }
+.blank .plot { pointer-events: none; }
+@media (max-width: 1079px) { .blank #settings { display: none; } }
+@media (max-width: 759px) { .blank .graphs > .empty { inset: 0; padding: 12px 16px 38px 48px; } }        /* phones show one graph */
+
 /* ================================================================ the tour */
 #tour .shade, #tour .ring, .tour-card { position: fixed; z-index: 20; }
 #tour .shade { inset: 0; background: rgb(20 28 33 / 0.5); touch-action: none; }
@@ -273,8 +285,8 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
   #number { grid-area: 2 / 2; border-left: 1px solid var(--line); }
   #settings { grid-area: 3 / 2 / span 2; overflow-y: auto; border-left: 1px solid var(--line); }
   #number-sample { display: none; }                                     /* the drawing under it has the colour */
-  .sheet { max-height: 29dvh; overflow-y: auto; }
-  .sheet thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+  .sheet { max-height: 29dvh; overflow-y: auto; }                       /* no sticky header: in Safari the rows then ignore clicks */
+  .sheet .end { padding-right: 14px; }                                  /* room for the scroll bar */
   #find, #accuracy { grid-area: 2 / 1 / span 3 / span 2; overflow-y: auto; }
   #find { display: grid; grid-template-columns: 340px minmax(0, 760px); gap: 48px; padding: 28px 32px; }
 }
