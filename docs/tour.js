@@ -50,10 +50,10 @@
         + 'More pull on top than below is what lifts it.',
     },
     {
-      view: 'point', target: '#levers', room: 6, also: '#flow-picture, #warning', title: 'Shape it yourself',
+      view: 'point', target: '#levers', room: 6, also: '#outline, #flow-picture, #warning', title: 'Shape it yourself',
       text: 'The sliders bend and thicken the wing. On the amber part there is no test data to compare with, so those numbers are calculated only.',
       note: 'Pull Thickness into the amber.',
-      onPhone: { target: '#row-thickness' },
+      onPhone: { target: '#row-thickness', also: '#flow-picture, #warning' },
     },
     {
       view: 'polars', target: 'header', also: '.below', title: 'There is more',
