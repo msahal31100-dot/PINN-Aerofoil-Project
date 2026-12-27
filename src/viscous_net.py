@@ -23,15 +23,16 @@ Physics built in
 import torch
 from torch import nn
 
+from src.families import FOUR
 from src.flow_pinn import shape_inputs
 
 OUTPUTS = ["cl", "cd", "cm", "xtr_top", "xtr_bottom", "known"]
 
 
 class ViscousNet(nn.Module):
-    def __init__(self, width=64, depth=4, use_ideal_lift=True):
+    def __init__(self, width=64, depth=4, use_ideal_lift=True, family=FOUR):
         super().__init__()
-        self.use_ideal_lift = use_ideal_lift
+        self.use_ideal_lift, self.family = use_ideal_lift, family
         sizes = [5] + [width] * depth
         layers = []
         for n_in, n_out in zip(sizes[:-1], sizes[1:]):
@@ -39,13 +40,13 @@ class ViscousNet(nn.Module):
         self.net = nn.Sequential(*layers, nn.Linear(width, len(OUTPUTS)))
 
     @staticmethod
-    def inputs(m, p, t, alpha, reynolds):
+    def inputs(m, p, t, alpha, reynolds, family=FOUR):
         """Scale everything to about [-1, 1]."""
         air = torch.stack([alpha / 15.0, (torch.log10(reynolds) - 6.1) / 0.95], dim=-1)
-        return torch.cat([shape_inputs(m, p, t), air], dim=-1)
+        return torch.cat([shape_inputs(m, p, t, family), air], dim=-1)
 
     def forward(self, m, p, t, alpha, reynolds, ideal_cl):
-        x = self.inputs(m, p, t, alpha, reynolds)
+        x = self.inputs(m, p, t, alpha, reynolds, self.family)
         here = self.net(x)
         mirror = self.net(x * x.new_tensor([-1, -1, 1, -1, 1]))      # upside down
 

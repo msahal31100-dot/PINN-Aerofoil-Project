@@ -1,7 +1,7 @@
-"""NACA 4-digit airfoil geometry.
+"""NACA airfoil geometry: from a number to coordinates.
 
-The NACA 4-digit equations (Abbott & von Doenhoff, *Theory of Wing Sections*,
-1959) describe a section with three numbers, all as fractions of chord:
+The NACA equations (Abbott & von Doenhoff, *Theory of Wing Sections*, 1959) describe a
+section with three numbers, all as fractions of chord:
 
     m   maximum camber
     p   chordwise position of the maximum camber
@@ -11,10 +11,14 @@ The equations are continuous in m, p and t, so we are not limited to the whole
 "digits" of catalogue names. NACA 2412 is (m, p, t) = (0.02, 0.4, 0.12), but we
 can just as well build (0.0237, 0.413, 0.118). That gives the networks a
 smooth, continuous design space to learn instead of a handful of grid points.
+
+There are two families, 4-digit (2412) and 5-digit (23012). They differ in the
+shape of the camber line, see families.py.
 """
 import numpy as np
 
 from src import config
+from src.families import FIVE, FOUR, camber_for_design_lift
 
 # Thickness-distribution coefficients a0 ... a4. The last one decides the trailing edge:
 #   -0.1015  original NACA definition: a thin blunt edge (0.25% of chord for t = 12%).
@@ -44,25 +48,7 @@ def thickness_distribution(x, t, sharp_te=True):
     return 5.0 * t * (a0 * np.sqrt(x) + a1 * x + a2 * x**2 + a3 * x**3 + a4 * x**4)
 
 
-def camber_line(x, m, p):
-    """Mean camber line y_c(x) and its slope dy_c/dx.
-
-    Two parabolas that meet at x = p, where the camber reaches its maximum m.
-    For m = 0 both are zero everywhere (a symmetric airfoil).
-    """
-    yc = np.zeros_like(x)
-    slope = np.zeros_like(x)
-
-    front = x < p
-    back = ~front
-    yc[front] = m / p**2 * (2 * p * x[front] - x[front] ** 2)
-    yc[back] = m / (1 - p) ** 2 * ((1 - 2 * p) + 2 * p * x[back] - x[back] ** 2)
-    slope[front] = 2 * m / p**2 * (p - x[front])
-    slope[back] = 2 * m / (1 - p) ** 2 * (p - x[back])
-    return yc, slope
-
-
-def naca4_surfaces(m, p, t, n_points=100, sharp_te=True):
+def surfaces(m, p, t, n_points=100, sharp_te=True, family=FOUR):
     """Upper and lower surfaces, each ordered leading edge -> trailing edge.
 
     The thickness is laid off perpendicular to the camber line (the standard
@@ -71,7 +57,7 @@ def naca4_surfaces(m, p, t, n_points=100, sharp_te=True):
     """
     x = cosine_spacing(n_points)
     yt = thickness_distribution(x, t, sharp_te)
-    yc, slope = camber_line(x, m, p)
+    yc, slope, _ = family.camber_line(x, m, p)
     theta = np.arctan(slope)
 
     xu = x - yt * np.sin(theta)
@@ -81,51 +67,68 @@ def naca4_surfaces(m, p, t, n_points=100, sharp_te=True):
     return (xu, yu), (xl, yl)
 
 
-def naca4_coordinates(m, p, t, n_points=100, sharp_te=True):
+def coordinates(m, p, t, n_points=100, sharp_te=True, family=FOUR):
     """Coordinates in the order XFoil expects, as an (N, 2) array.
 
     Start at the trailing edge, run forward along the upper surface to the
     leading edge, then back along the lower surface to the trailing edge.
     The leading-edge point is written once, so N = 2 * n_points - 1.
     """
-    (xu, yu), (xl, yl) = naca4_surfaces(m, p, t, n_points, sharp_te)
+    (xu, yu), (xl, yl) = surfaces(m, p, t, n_points, sharp_te, family)
     upper = np.column_stack([xu[::-1], yu[::-1]])  # trailing edge -> leading edge
     lower = np.column_stack([xl[1:], yl[1:]])       # leading edge -> trailing edge
     return np.vstack([upper, lower])
 
 
-def naca_label(m, p, t):
+def naca_label(m, p, t, family=FOUR):
     """Nearest catalogue name, e.g. (0.0237, 0.413, 0.118) -> 'NACA 2412'.
 
     Only a human-readable hint. The exact values live in the parameter table.
     """
+    if family is FIVE:                                    # first digit x 0.15 = design lift, second digit x 5% = position
+        position = max(1, round(p * 20))
+        lift_digit = round(float(m / camber_for_design_lift(0.15, position / 20)))
+        if lift_digit > 0:
+            return f"NACA {lift_digit}{position}0{round(t * 100):02d}"
+        m = 0
     camber_digit = round(m * 100)
     position_digit = round(p * 10) if camber_digit > 0 else 0  # NACA 00xx convention
     return f"NACA {camber_digit}{position_digit}{round(t * 100):02d}"
 
 
-def fold(m, p, t):
-    """How close the lower surface is to folding, 1 = it does.
+def beyond_tests(m, p, t, family=FOUR):
+    """Is there no wind-tunnel data for sections like this one in the project?
 
-    In front of its highest point the camber line has the curvature 2m/p^2. The lower surface runs
-    t/2 below it, on the inside of that bend. It creases where t/2 reaches the radius p^2/(2m).
+    The 4-digit measurements end at NACA 4424, the 5-digit ones cover the 230 series up to 23024.
     """
-    return t * m / p**2
-
-
-def beyond_tests(m, p, t):
-    """Is the nearest NACA number past 4424? The wind-tunnel data in this project ends there."""
-    number = int(naca_label(m, p, t).split()[1])
+    number = naca_label(m, p, t, family).split()[1]
     low, high = config.TESTED_THICKNESS
-    return number > int(config.LAST_TESTED) or not low <= round(t, 2) <= high
+    if not low <= round(t, 2) <= high:
+        return True
+    return not number.startswith(config.TESTED_FIVE) if len(number) == 5 else int(number) > int(config.LAST_TESTED)
+
+
+def clean(digits):
+    return str(digits).upper().replace("NACA", "").strip()
+
+
+def family_of(digits):
+    """The family of a NACA number: 5 digits or 4."""
+    return FIVE if len(clean(digits)) == 5 else FOUR
 
 
 def parse_naca(digits):
-    """'2412' or 'NACA 2412' -> (m, p, t) = (0.02, 0.4, 0.12)."""
-    digits = str(digits).upper().replace("NACA", "").strip()
-    if len(digits) != 4 or not digits.isdigit():
-        raise ValueError(f"'{digits}' is not a NACA 4-digit number, e.g. 2412")
-    m, p, t = int(digits[0]) / 100, int(digits[1]) / 10, int(digits[2:]) / 100
+    """'2412' or 'NACA 2412' -> (m, p, t) = (0.02, 0.4, 0.12). Also '23012' -> (0.0184, 0.15, 0.12)."""
+    digits = clean(digits)
+    if len(digits) not in (4, 5) or not digits.isdigit():
+        raise ValueError(f"'{digits}' is not a NACA 4- or 5-digit number, e.g. 2412 or 23012")
+    t = int(digits[-2:]) / 100
+    if len(digits) == 5:
+        lift_digit, position, reflex = (int(d) for d in digits[:3])
+        if reflex or not lift_digit or not position:
+            raise ValueError(f"NACA {digits}: only 5-digit numbers like 23012 work, with a 0 in the middle")
+        return float(camber_for_design_lift(0.15 * lift_digit, position / 20)), position / 20, t
+    m, p = int(digits[0]) / 100, int(digits[1]) / 10
     if m > 0 and p == 0:
         raise ValueError(f"NACA {digits}: a cambered airfoil needs a camber position (2nd digit)")
     return m, (p if m > 0 else 0.4), t   # p has no effect when m = 0

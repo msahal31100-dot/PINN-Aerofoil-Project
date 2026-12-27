@@ -1,6 +1,7 @@
 """Step 4: train the viscous network on the XFoil runs, and compare it with baselines.
 
     python -m src.train_viscous              train the final network
+    python -m src.train_viscous --family five    the same for the 5-digit airfoils
     python -m src.train_viscous --baselines  also train and score the simpler models
     python -m src.train_viscous --quick      a 1-minute trial, saved separately
 
@@ -21,25 +22,27 @@ import torch
 from torch.nn.functional import binary_cross_entropy_with_logits, huber_loss
 
 from src import config
+from src.families import FAMILIES, FOUR
 from src.flow import AirfoilFlow
+from src.make_airfoils import family_argument
 from src.viscous_net import ViscousNet
 
 # Typical size of an error we care about. Dividing by it puts all outputs on one scale.
 ERROR_SCALE = {"cl": 0.02, "log_cd": 0.04, "cm": 0.003, "xtr_top": 0.03, "xtr_bottom": 0.03}
 
 
-def load_dataset():
+def load_dataset(family=FOUR):
     """Every point XFoil was asked for, with the airfoil shape, the split and the PINN's ideal lift.
 
     The column `found` says whether XFoil converged there. Where it did not, cl, cd, cm are empty.
     """
-    airfoils = pd.read_csv(config.PARAMS_FILE)
-    runs = pd.read_csv(config.XFOIL_LOG_FILE)[["airfoil_id", "reynolds"]]
+    airfoils = pd.read_csv(family.params_file)
+    runs = pd.read_csv(family.log_file)[["airfoil_id", "reynolds"]]
     alphas = np.arange(config.ALPHA_MIN, config.ALPHA_MAX + config.ALPHA_STEP / 2, config.ALPHA_STEP)
     asked = runs.merge(pd.DataFrame({"alpha": alphas}), how="cross")
-    polars = asked.merge(pd.read_csv(config.POLARS_FILE), how="left", on=["airfoil_id", "reynolds", "alpha"])
+    polars = asked.merge(pd.read_csv(family.polars_file), how="left", on=["airfoil_id", "reynolds", "alpha"])
     polars["found"] = polars.cd.notna()
-    ideal = [AirfoilFlow(a.camber, a.camber_pos, a.thickness) for a in airfoils.itertuples()]
+    ideal = [AirfoilFlow(a.camber, a.camber_pos, a.thickness, family=family) for a in airfoils.itertuples()]
     airfoils["radius"] = [f.radius for f in ideal]
     airfoils["zero_lift"] = [f.zero_lift_angle for f in ideal]
     data = polars.merge(airfoils, on="airfoil_id")
@@ -70,12 +73,12 @@ def loss_function(prediction, target):
     return total / len(ERROR_SCALE) + 0.1 * binary_cross_entropy_with_logits(prediction["known"], target["found"])
 
 
-def train_network(data, use_ideal_lift=True, epochs=config.VISCOUS_EPOCHS, seed=0, verbose=True, check_every=1):
+def train_network(data, use_ideal_lift=True, epochs=config.VISCOUS_EPOCHS, seed=0, verbose=True, check_every=1, family=FOUR):
     torch.manual_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     x, y = to_tensors(data[data.split == "train"], device)
     x_val, y_val = to_tensors(data[data.split == "validation"], device)
-    model = ViscousNet(config.VISCOUS_WIDTH, config.VISCOUS_DEPTH, use_ideal_lift).to(device)
+    model = ViscousNet(config.VISCOUS_WIDTH, config.VISCOUS_DEPTH, use_ideal_lift, family).to(device)
     first, last = config.VISCOUS_LR
     optimizer = torch.optim.Adam(model.parameters(), lr=first)
     decay = torch.optim.lr_scheduler.ExponentialLR(optimizer, (last / first) ** (1 / epochs))
@@ -167,28 +170,30 @@ def main():
     parser.add_argument("--baselines", action="store_true", help="also train and score the simpler models")
     parser.add_argument("--quick", action="store_true", help="short run to check the code")
     parser.add_argument("--epochs", type=int, default=config.VISCOUS_EPOCHS)
+    family_argument(parser)
     args = parser.parse_args()
+    family = FAMILIES[args.family]
     if args.quick:
         args.epochs = 25
 
     config.RESULTS_DIR.mkdir(exist_ok=True)
-    data = load_dataset()
+    data = load_dataset(family)
     test = data[(data.split == "test") & data.found]
     print(data[data.found].groupby("split").airfoil_id.agg(["nunique", "size"]).to_string())
 
     start = time.perf_counter()
-    model, log = train_network(data, epochs=args.epochs)
+    model, log = train_network(data, epochs=args.epochs, family=family)
     print(f"trained in {time.perf_counter() - start:.0f} s")
     if args.quick:                                       # a trial must not replace the trained network
-        torch.save(model.state_dict(), config.MODELS_DIR / "viscous_net_quick.pt")
+        torch.save(model.state_dict(), family.model_file("viscous_net_quick"))
         print(pd.Series(scores(test, predict(model, test))).round(4).to_string())
         return
-    torch.save(model.state_dict(), config.MODELS_DIR / "viscous_net.pt")
-    log.to_csv(config.RESULTS_DIR / "viscous_training.csv", index=False, float_format="%.5f")
+    torch.save(model.state_dict(), family.model_file("viscous_net"))
+    log.to_csv(family.result_file("viscous_training"), index=False, float_format="%.5f")
 
     table = {"PINN + viscous network": scores(test, predict(model, test))}
     if args.baselines:
-        plain, _ = train_network(data, use_ideal_lift=False, epochs=args.epochs, verbose=False)
+        plain, _ = train_network(data, use_ideal_lift=False, epochs=args.epochs, verbose=False, family=family)
         table["Same network without the PINN"] = scores(test, predict(plain, test))
         table["Gaussian process, 2500 points"] = scores(test, gaussian_process(data))
         table["Flow PINN alone (no friction)"] = scores(test, pd.DataFrame({"cl": test.ideal_cl}), ["cl"])
@@ -196,7 +201,7 @@ def main():
         table["Thin-airfoil theory"] = scores(test, thin, ["cl"])
     table = pd.DataFrame(table).T
     table.index.name = "model"
-    table.to_csv(config.RESULTS_DIR / "viscous_test_scores.csv", float_format="%.5f")
+    table.to_csv(family.result_file("viscous_test_scores"), float_format="%.5f")
     print(table.round(4).T.to_string())
 
 

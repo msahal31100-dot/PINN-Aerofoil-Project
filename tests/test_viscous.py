@@ -41,7 +41,8 @@ def test_sections_past_the_wind_tunnel_data_give_a_warning():
     for tested in ("0006", "2412", "4424"):
         assert Airfoil(tested).warnings == []
     for beyond in ("4425", "6412", "2430", "9740"):
-        assert Airfoil(beyond).warnings == [NOT_TESTED]
+        warnings = Airfoil(beyond).warnings
+        assert len(warnings) == 1 and warnings[0].startswith(NOT_TESTED)
 
 
 def test_shapes_outside_the_training_range_give_more_warnings():
@@ -65,5 +66,6 @@ def test_numbers_beyond_4424_are_sensible(naca):
 
 
 def test_rejects_other_naca_families():
-    with pytest.raises(ValueError):
-        Airfoil("23012")
+    for naca in ("23112", "64212x", "241"):                      # a reflexed 5-digit line, and no NACA numbers at all
+        with pytest.raises(ValueError):
+            Airfoil(naca)

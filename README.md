@@ -9,8 +9,10 @@ compare it with others, and see polars, pressure and flow follow the sliders.
 **Try it:** [msahal31100-dot.github.io/portfolio/airfoil-lab](https://msahal31100-dot.github.io/portfolio/airfoil-lab/), or
 download this repository and open `docs/index.html`. Nothing to install. It opens blank: type a number and the curves appear.
 
-- **Polars** compares up to six foils: lift, drag, lift/drag and moment. Drag along a graph to change the angle of attack.
-- **Operating point** shows the flow and the surface pressure at that angle.
+- **Polars** compares up to six foils: lift, drag, lift/drag and moment. The line above the graphs has the numbers people look for
+  first: best lift/drag, lowest drag, stall and zero lift. Drag along a graph to change the angle of attack.
+- **Speed, chord and altitude** can take the place of the Reynolds number. The page then says what a metre of wing lifts in kilograms.
+- **Operating point** shows the flow, the surface pressure, and where the air breaks away near the stall.
 - **Find a foil** goes the other way, from weight and speed to the sections that need the least drag.
 - **Accuracy** says how close all this is to a wind tunnel, and where it is not.
 - **Export** saves the outline and the polar for XFLR5, points for CAD, a table, and the picture.
@@ -107,13 +109,15 @@ NACA published measurements for 15 sections of this family. At Re = 9 million:
 
 What is left is XFoil's own error, which the network inherits. The big one is stall: the computed lift peaks too high and
 several degrees too late. So the page does not take stall from that peak. [`src/stall.py`](src/stall.py) reads it from the
-measurements instead, by thickness. Here every section is estimated from the other 15, so none of them helps itself:
+measurements instead, by thickness, and bends the lift curve so that it ends there. Here every section is estimated from the
+other 15, so none of them helps itself:
 
 <!-- stall -->
 | Average over 16 sections | Computed peak | Stall estimate |
 | --- | ---: | ---: |
 | Angle of maximum lift, error | 4.7° | 1.0° |
 | Maximum lift, error | 28% | 5% |
+| NACA 0012, lift from 8° up to the stall, error | 0.045 | 0.024 |
 <!-- /stall -->
 
 ![15 NACA sections](figures/06_wind_tunnel_family.png)
@@ -153,10 +157,9 @@ Sources are in [`data/wind_tunnel/SOURCES.md`](data/wind_tunnel/SOURCES.md).
 
 ## What it cannot do
 
-- **Stall is rough.** Near stall the computed lift is too high: at the peak by 16 to 38%, like XFoil's, and on the
-  thinnest section, 0006, by 67% (XFoil: 37%). The stall estimate rests on tests at
-  Re = 6 and 9 million and thicknesses of 6 to 24%, so it is less sure below 1 million and a guess for thicker sections. The flow
-  picture always shows attached air, so the page fades it past stall.
+- **Stall is an estimate.** The computed lift peaks 16 to 38% too high, like XFoil's, so the page corrects it with wind-tunnel data. Those
+  tests were done at Re = 6 and 9 million on sections 6 to 24% thick. The estimate is less sure below 1 million and a guess for thicker sections.
+  Past the stall the numbers follow a flat plate and are only a rough guide.
 - **Low speed only.** No compressibility, so stay below about Mach 0.3.
 - **2D only.** A real wing loses lift and gains drag at its tips.
 - **Smooth surfaces.** XFoil was run with natural transition (Ncrit = 9). Dirt, rivets and rain add drag.

@@ -45,6 +45,14 @@ CORE_RANGES = {
 # calculated only, and marked as such on the page and by src/predict.py.
 LAST_TESTED = "4424"
 TESTED_THICKNESS = (0.06, 0.24)
+TESTED_FIVE = "230"               # of the 5-digit sections only these were tested: 23006 to 23024
+
+# The second family, NACA 5-digit. 23012 has its highest camber, 1.8%, at 15% of the chord. On the page the
+# first digit goes from 1 to 4, the second from 2 to 5 (10 to 25% of the chord), the third is always 0.
+FIVE_UI_RANGES = {"camber": (0.0, 0.0453), "camber_pos": (0.10, 0.25), "thickness": (0.06, 0.30)}
+FIVE_DESIGN_RANGES = {"camber": (0.0, 0.047), "camber_pos": (0.095, 0.255), "thickness": (0.055, 0.31)}
+FIVE_CORE_RANGES = {"camber": (0.0, 0.040), "camber_pos": (0.095, 0.255), "thickness": (0.055, 0.25)}
+N_FIVE_CORE_AIRFOILS, N_FIVE_WIDE_AIRFOILS = 150, 200      # before the folding ones are dropped
 
 N_CORE_AIRFOILS = 200
 N_WIDE_AIRFOILS = 200           # spread over DESIGN_RANGES; those inside the core are dropped

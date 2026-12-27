@@ -1,23 +1,32 @@
 """Step 1: choose the airfoil set.
 
-    python -m src.make_airfoils
+    python -m src.make_airfoils                   NACA 4-digit
+    python -m src.make_airfoils --family five     NACA 5-digit
 
 Draws the airfoils with a maximin Latin hypercube, gives each one 8 Reynolds numbers, and
-splits them into train / validation / test. There are two groups:
+splits them into train / validation / test. There are two groups (numbers for 4 digits):
 
     core   200 airfoils, up to 6.5% camber and 25% thickness: what real wings use
     wide   about 140 more, spread over the rest, up to 9.5% camber and 41% thickness
 
-Output: data/airfoil_params.csv, one row per airfoil.
+Output: data/airfoil_params.csv, one row per airfoil. The 5-digit files start with five_digit_.
 """
+import argparse
+
 import numpy as np
 import pandas as pd
 
 from src import config
-from src.naca import fold, naca_label
+from src.families import FAMILIES, FOUR
+from src.naca import naca_label
 from src.sampling import maximin_latin_hypercube, scale_to_ranges
 
 PARAM_NAMES = list(config.DESIGN_RANGES)      # ["camber", "camber_pos", "thickness"]
+
+
+def family_argument(parser):
+    """The option --family, which every step of the pipeline has."""
+    parser.add_argument("--family", choices=FAMILIES, default="four", help="NACA 4-digit (default) or 5-digit airfoils")
 
 
 def draw(n, ranges, seed):
@@ -26,21 +35,22 @@ def draw(n, ranges, seed):
     return scale_to_ranges(unit, [ranges[name] for name in PARAM_NAMES])
 
 
-def inside_core(values):
-    lows, highs = np.array([config.CORE_RANGES[name] for name in PARAM_NAMES]).T
+def inside_core(values, family):
+    lows, highs = np.array([family.core[name] for name in PARAM_NAMES]).T
     return ((values >= lows) & (values <= highs)).all(axis=1)
 
 
-def sample_airfoils():
+def sample_airfoils(family=FOUR):
     """The airfoil table: id, group, (m, p, t), nearest catalogue name and split."""
-    core = draw(config.N_CORE_AIRFOILS, config.CORE_RANGES, config.RANDOM_SEED)
-    wide = draw(config.N_WIDE_AIRFOILS, config.DESIGN_RANGES, config.RANDOM_SEED + 10)
-    wide = wide[~inside_core(wide) & (fold(*wide.T) <= config.DESIGN_MAX_FOLD)]
+    core = draw(family.n_core, family.core, family.seed)
+    wide = draw(family.n_wide, family.design, family.seed + 10)
+    core, wide = (part[family.fold(*part.T) <= config.DESIGN_MAX_FOLD] for part in (core, wide))
+    wide = wide[~inside_core(wide, family)]
     values = np.vstack([core, wide])
 
     table = pd.DataFrame(values, columns=PARAM_NAMES)
-    table.insert(0, "airfoil_id", [f"AF{i:03d}" for i in range(len(table))])
-    table["nearest_naca"] = [naca_label(m, p, t) for m, p, t in values]
+    table.insert(0, "airfoil_id", [f"{'AF' if family is FOUR else 'BF'}{i:03d}" for i in range(len(table))])
+    table["nearest_naca"] = [naca_label(m, p, t, family) for m, p, t in values]
     table["group"] = ["core"] * len(core) + ["wide"] * len(wide)
     table["split"] = np.concatenate([split_by_airfoil(len(core)), split_by_airfoil(len(wide))])
     return table
@@ -70,10 +80,13 @@ def reynolds_numbers(airfoil_index):
 
 
 def main():
-    table = sample_airfoils()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    family_argument(parser)
+    family = FAMILIES[parser.parse_args().family]
+    table = sample_airfoils(family)
     config.DATA_DIR.mkdir(exist_ok=True)
-    table.to_csv(config.PARAMS_FILE, index=False, float_format="%.6f")
-    print(f"Wrote {len(table)} airfoils to {config.PARAMS_FILE}")
+    table.to_csv(family.params_file, index=False, float_format="%.6f")
+    print(f"Wrote {len(table)} airfoils to {family.params_file}")
     print(table.groupby(["group", "split"]).size().unstack().to_string())
 
 

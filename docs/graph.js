@@ -3,7 +3,7 @@
  *   const graph = new Graph(host, { title, x: 'angle of attack', y: 'Cl', along: 'x', pick, read, hover });
  *   graph.draw({
  *     x: {min, max, step, format},  y: {... , flip: true puts small values on top},
- *     lines: [{points: [[x, y], ...], colour: 0..5 or 'quiet', dashed, strong}],
+ *     lines: [{points: [[x, y], ...], colour: 0..5 or 'quiet', dashed, dotted, strong}],
  *     marks: [{x, y, colour, strong}],                the current operating point on each line
  *     dots:  [{points: [[x, y], ...], colour}],       wind-tunnel measurements
  *     zones: [{left, right, bottom, top}],            a grey box
@@ -69,7 +69,7 @@
       }
       for (const l of s.lines || []) {
         const d = l.points.map(([a, b], i) => `${i ? 'L' : 'M'}${round(px(a))} ${round(py(b))}`).join('');
-        out.push(`<path class="line${l.strong ? ' strong' : ''}${l.dashed ? ' dashed' : ''}" d="${d}" stroke="${stroke(l.colour)}"/>`);
+        out.push(`<path class="line${l.strong ? ' strong' : ''}${l.dashed ? ' dashed' : ''}${l.dotted ? ' dotted' : ''}" d="${d}" stroke="${stroke(l.colour)}"/>`);
       }
       for (const { points, colour } of s.dots || []) for (const [a, b] of points) {
         if (a < x.min || a > x.max || b < y.min || b > y.max) continue;

@@ -3,10 +3,11 @@
  * A JavaScript copy of the Python code in src/, so the page can run the trained
  * networks in the browser with nothing to install and no server:
  *
+ *   makeShape and its camber lines  <->  src/families.py
  *   KarmanTrefftz, airfoilOutline   <->  src/conformal.py
  *   Network, flow PINN              <->  src/flow_pinn.py and src/flow.py
  *   viscous()                       <->  src/viscous_net.py
- *   dataRange, computedPeak, stall  <->  src/stall.py
+ *   dataRange, stall, RealCurve     <->  src/stall.py
  *
  * The weights come from model.js, which `python -m src.export_web` writes after
  * training. tests/test_web_engine.py checks that both versions give the same numbers.
@@ -31,9 +32,10 @@
 
   /** A fully connected tanh network. */
   class Network {
-    constructor(spec) {                       // spec = {sizes: [5, 64, ..., 2], weights: base64, shape: scales}
+    constructor(spec) {                       // spec = {sizes: [5, 64, ..., 2], weights: base64, shape: scales, middle}
       this.sizes = spec.sizes;
-      this.shape = spec.shape;                // SHAPE_SCALES of src/flow_pinn.py
+      this.shape = spec.shape;                // how a shape goes in, `scales` and `middle` of src/families.py
+      this.middle = spec.middle;
       const all = decode(spec.weights);
       this.layers = [];
       let at = 0;
@@ -77,21 +79,47 @@
   const A = [0.2969, -0.1260, -0.3516, 0.2843, -0.1036];      // closed trailing edge
   const A4_BLUNT = -0.1015;                                   // original NACA value
 
-  function camberLine(x, m, p) {
+  /** NACA 4-digit: two parabolas that meet at p, where the camber is highest. */
+  const parabolas = (m, p) => x => {
     const k = x < p ? m / (p * p) : m / ((1 - p) * (1 - p));
     return {
       y: x < p ? k * (2 * p * x - x * x) : k * (1 - 2 * p + 2 * p * x - x * x),
       slope: 2 * k * (p - x), curve: -2 * k,
     };
+  };
+
+  /** NACA 5-digit: a cubic up to r, then a straight line to the tail. */
+  function cubicAndLine(m, p) {
+    const r = cubicEnd(p), k = m / (p ** 3 - 3 * r * p * p + r * r * (3 - r) * p);
+    return x => x < r
+      ? { y: k * (x ** 3 - 3 * r * x * x + r * r * (3 - r) * x), slope: k * (3 * x * x - 6 * r * x + r * r * (3 - r)), curve: 6 * k * (x - r) }
+      : { y: k * r ** 3 * (1 - x), slope: -k * r ** 3, curve: 0 };
   }
 
+  /** Where the cubic ends, if the camber line is to be highest at p: solves p = r (1 - sqrt(r / 3)). */
+  function cubicEnd(p) {
+    let r = 1.35 * p;
+    for (let i = 0; i < 8; i++) { const root = Math.sqrt(r / 3); r -= (r * (1 - root) - p) / (1 - 1.5 * root); }
+    return r;
+  }
+
+  /** Maximum camber of the 5-digit line with this design lift coefficient (0.3 for NACA 230xx). */
+  function camberForDesignLift(cl, p) {
+    const r = cubicEnd(p);
+    const n = (3 * r - 7 * r * r + 8 * r ** 3 - 4 * r ** 4) / Math.sqrt(r * (1 - r)) - 1.5 * (1 - 2 * r) * (PI / 2 - Math.asin(1 - 2 * r));
+    return cl / n * (p ** 3 - 3 * r * p * p + r * r * (3 - r) * p);
+  }
+
+  /** A section: maximum camber m at position p, thickness t, all as shares of the chord, and its camber line. */
+  const makeShape = (m, p, t, five = false) => ({ m, p, t, five, line: five ? cubicAndLine(m, p) : parabolas(m, p) });
+
   /** Surface point at x = (1 - cos beta)/2, and its derivative with respect to beta. */
-  function surfacePoint(m, p, t, beta, side) {
+  function surfacePoint({ t, line }, beta, side) {
     const x = 0.5 * (1 - Math.cos(beta)), dx = 0.5 * Math.sin(beta);
     const yt = 5 * t * (A[0] * Math.sin(beta / 2) + A[1] * x + A[2] * x * x + A[3] * x ** 3 + A[4] * x ** 4);
     const dyt = 5 * t * (0.5 * A[0] * Math.cos(beta / 2)
       + (A[1] + 2 * A[2] * x + 3 * A[3] * x * x + 4 * A[4] * x ** 3) * dx);
-    const c = camberLine(x, m, p), angle = Math.atan(c.slope), dangle = c.curve * dx / (1 + c.slope ** 2);
+    const c = line(x), angle = Math.atan(c.slope), dangle = c.curve * dx / (1 + c.slope ** 2);
     const nx = -Math.sin(angle), ny = Math.cos(angle);        // unit normal to the camber line
     return {
       x: x + side * yt * nx, y: c.y + side * yt * ny,
@@ -101,30 +129,30 @@
   }
 
   /** x, y of the outline: trailing edge -> top -> nose -> bottom -> trailing edge. */
-  function coordinates(m, p, t, n = 80, blunt = false) {
+  function coordinates(shape, n = 80, blunt = false) {
     const keep = A[4];
     if (blunt) A[4] = A4_BLUNT;
     const pts = [];
-    for (let i = n; i >= 0; i--) pts.push(surfacePoint(m, p, t, PI * i / n, 1));
-    for (let i = 1; i <= n; i++) pts.push(surfacePoint(m, p, t, PI * i / n, -1));
+    for (let i = n; i >= 0; i--) pts.push(surfacePoint(shape, PI * i / n, 1));
+    for (let i = 1; i <= n; i++) pts.push(surfacePoint(shape, PI * i / n, -1));
     A[4] = keep;
     return pts.map(q => [q.x, q.y]);
   }
 
   /** (z - zTe)/(z - zNose) = [(zeta - zetaTe)/(zeta - zetaNose)]^n, see src/conformal.py */
   class KarmanTrefftz {
-    constructor(m, p, t) {
-      this.m = m; this.p = p;
-      this.teSlope = Math.atan(-2 * m / (1 - p));
+    constructor({ t, line }) {
+      this.line = line;
+      this.teSlope = Math.atan(line(1).slope);
       this.half = Math.atan(1.21125 * t * Math.cos(this.teSlope));
       this.n = 2 - 2 * this.half / PI;
-      const nose = Math.atan(2 * m / p), d = 0.5 * 1.1019 * t * t;
+      const nose = Math.atan(line(0).slope), d = 0.5 * 1.1019 * t * t;
       this.zx = d * Math.cos(nose); this.zy = d * Math.sin(nose);          // z_nose
       this.ex = (1 - this.zx) / (2 * this.n); this.ey = -this.zy / (2 * this.n);   // zeta_te = -zeta_nose
     }
 
     belowCamberLine(x, y) {
-      return y < camberLine(Math.min(1, Math.max(0, x)), this.m, this.p).y;
+      return y < this.line(Math.min(1, Math.max(0, x))).y;
     }
 
     /** Physical plane -> circle plane. Returns [re, im]. */
@@ -164,11 +192,11 @@
   }
 
   /** The airfoil in the circle plane: ln R and its slope as functions of theta. */
-  function airfoilOutline(m, p, t, n = 100) {
-    const map = new KarmanTrefftz(m, p, t), N = 2 * n + 1;
+  function airfoilOutline(shape, n = 100) {
+    const map = new KarmanTrefftz(shape), N = 2 * n + 1;
     const pts = [];
-    for (let i = n; i >= 0; i--) { const q = surfacePoint(m, p, t, PI * i / n, 1); q.dx = -q.dx; q.dy = -q.dy; q.below = false; pts.push(q); }
-    for (let i = 1; i <= n; i++) { const q = surfacePoint(m, p, t, PI * i / n, -1); q.below = true; pts.push(q); }
+    for (let i = n; i >= 0; i--) { const q = surfacePoint(shape, PI * i / n, 1); q.dx = -q.dx; q.dy = -q.dy; q.below = false; pts.push(q); }
+    for (let i = 1; i <= n; i++) { const q = surfacePoint(shape, PI * i / n, -1); q.below = true; pts.push(q); }
     for (const q of pts) [q.cx, q.cy] = map.toCircle(q.x, q.y, q.below);
     pts[0].cx = pts[N - 1].cx = map.ex; pts[0].cy = pts[N - 1].cy = map.ey;
 
@@ -215,19 +243,20 @@
   const BLEND = 4, WAVES = 4;                      // same as in src/flow_pinn.py
   const DEG = PI / 180;
 
-  function shapeInputs(scales, m, p, t) {
-    const [camber, bend, middle, half] = scales;
-    return [m / camber, m * (p - 0.4) / bend, (t - middle) / half];
+  /** A shape the way both networks take it: camber, camber x (position - middle), thickness, each about -1 to 1. */
+  function shapeInputs(net, { m, p, t }) {
+    const [camber, bend, middle, half] = net.shape;
+    return [m / camber, m * (p - net.middle) / bend, (t - middle) / half];
   }
 
   /** Potential flow around one airfoil at any angle of attack (src/flow.py). */
   class AirfoilFlow {
-    constructor(net, m, p, t, n = 100) {
-      this.net = net; this.m = m; this.p = p; this.t = t;
-      const o = this.outline = airfoilOutline(m, p, t, n);
+    constructor(net, shape, n = 100) {
+      this.net = net;
+      const o = this.outline = airfoilOutline(shape, n);
       this.map = o.map;
       this.input = new Float64Array(2 * WAVES + 3);
-      this.input.set(shapeInputs(net.shape, m, p, t), 2 * WAVES);
+      this.input.set(shapeInputs(net, shape), 2 * WAVES);
       this.along = new Float64Array(2 * WAVES + 3);   // derivative of the inputs with respect to s
 
       const far = this.corrections(0, 0, LOG_R_REF);
@@ -415,8 +444,8 @@
   const sigmoid = x => 1 / (1 + Math.exp(-x));
 
   /** Real lift, drag, moment, transition points, and how sure to be (src/viscous_net.py). */
-  function viscous(net, m, p, t, alpha, reynolds, idealLift) {
-    const x = [...shapeInputs(net.shape, m, p, t), alpha / 15, (Math.log10(reynolds) - 6.1) / 0.95];
+  function viscous(net, shape, alpha, reynolds, idealLift) {
+    const x = [...shapeInputs(net, shape), alpha / 15, (Math.log10(reynolds) - 6.1) / 0.95];
     const here = Array.from(net.run(x)).slice(0, 6);
     const mirror = net.run([-x[0], -x[1], x[2], -x[3], x[4]]);        // the airfoil upside down
     return {
@@ -478,7 +507,69 @@
     return { alpha: known ? way * angle : NaN, cl: known ? interpolate(100 * t, table.thickness, table.keep) * lift : NaN };
   }
 
-  const api = { PI, LOG_R_REF, Network, KarmanTrefftz, AirfoilFlow, airfoilOutline, coordinates, camberLine, lookup, viscous, velocity, speedSquared, streamFunction, dataRange, computedPeak, stall };
+  // ---------------------------------------------------------------- the lift curve of a real section
+  const smooth = x => { const s = Math.max(0, Math.min(1, x)); return s * s * (3 - 2 * s); };
+
+  /** Lift and drag of a flat plate at a steep angle (Hoerner), a fair picture of any stalled section. */
+  function flatPlate(alpha) {
+    const a = Math.abs(alpha) * DEG, force = Math.sin(a) / (0.222 * Math.sin(a) + 0.283);
+    return { cl: Math.sign(alpha) * force * Math.cos(a), cd: force * Math.sin(a) };
+  }
+
+  /**
+   * The computed lift curve, bent so that it ends in the stall that wind tunnels found (RealSection in src/stall.py).
+   * `rows` is the computed sweep, `stalls` what stall() says for nose up and nose down.
+   */
+  class RealCurve {
+    constructor(rows, stalls, shape, bendFrom) {
+      const camber = shape.five ? 0 : 100 * shape.m;               // the 230 sections drop suddenly although they are cambered
+      this.fade = Math.min(10, Math.max(2, 2 + 0.6 * (100 * shape.t - 12) + 1.5 * camber));
+      this.keep = 1 - bendFrom;
+      const range = dataRange(rows);
+      this.sides = !range ? [] : [1, -1].map(way => {
+        const edge = rows[range[way > 0 ? 1 : 0]], { alpha, cl } = stalls[way > 0 ? 0 : 1];
+        if (Number.isNaN(alpha)) return { way, start: Infinity, stall: way * edge.alpha, clmax: way * edge.cl, known: false };
+        const top = way * cl, walk = way > 0 ? rows : [...rows].reverse();
+        let zero = 0, i = 0;
+        walk.forEach((r, k) => { if (Math.abs(r.cl) < Math.abs(walk[zero].cl)) zero = k; });
+        for (i = zero + 1; i < walk.length - 1 && way * walk[i].cl < bendFrom * top; i++);
+        const a = walk[i - 1], b = walk[i], slope = way * (b.cl - a.cl) / (way * (b.alpha - a.alpha));
+        const start = way * a.alpha + (bendFrom * top - way * a.cl) / slope;
+        return { way, start, stall: way * alpha, clmax: top, power: Math.max(1, slope * (way * alpha - start) / (this.keep * top)), known: true };
+      });
+    }
+
+    /** Lift, drag and whether the air has broken away, from what the networks say at this angle. */
+    at(alpha, computed) {
+      let { cl, cd } = computed, stalled = false;
+      for (const { way, start, stall, clmax, power } of this.sides) {
+        const a = way * alpha;
+        if (a > start) cl = way * (clmax - this.keep * clmax * (1 - Math.min(1, (a - start) / (stall - start))) ** power);
+        if (a > stall) {
+          const gone = smooth((a - stall) / this.fade), plate = flatPlate(alpha);
+          cl = (1 - gone) * way * clmax + gone * plate.cl;
+          cd = (1 - gone) * cd + gone * plate.cd;
+          stalled = true;
+        }
+      }
+      return { cl, cd, stalled };
+    }
+  }
+
+  /**
+   * How far back the air stays on the surface, as a share of the chord. In Kirchhoff's flow with a free wake the lost
+   * lift tells: cl / (cl with the air attached all the way) = ((1 + sqrt f) / 2)^2.
+   */
+  function attachedUpTo(cl, attachedCl) {
+    if (Math.abs(attachedCl) < 0.4) return 1;                      // near zero lift there is nothing to compare
+    const root = 2 * Math.sqrt(Math.max(0, Math.min(1, cl / attachedCl))) - 1;
+    return Math.max(0, root) ** 2;
+  }
+
+  const api = {
+    PI, LOG_R_REF, Network, KarmanTrefftz, AirfoilFlow, RealCurve, makeShape, camberForDesignLift, airfoilOutline, coordinates, lookup, viscous,
+    velocity, speedSquared, streamFunction, dataRange, computedPeak, stall, flatPlate, attachedUpTo, interpolate,
+  };
   root.AirfoilEngine = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

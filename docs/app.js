@@ -1,17 +1,18 @@
-/* The page itself: the foil table, the controls, the views, the search and the exports.
+/* The page itself: the foils, the controls, the polars, the flow, the search and the exports.
  *
  * How it fits together
  *   state        what the user has chosen: the foils, which one is selected, the angle, the view
  *   changed()    asks for a redraw on the next animation frame
  *   refresh()    draws what is on screen, and nothing else, so the sliders stay smooth
  *
- * The maths is in engine.js and foil.js, the graphs in graph.js, the flow picture in flowview.js,
- * the export formats in files.js and the tour in tour.js. Settings you may want to edit are right below.
+ * The maths is in engine.js, foil.js and air.js, the graphs in graph.js, the flow picture in flowview.js,
+ * the export formats in files.js, small helpers in page.js and the tour in tour.js. Settings you may want
+ * to edit are right below.
  */
 (function () {
   'use strict';
   const MODEL = window.AIRFOIL_MODEL, E = window.AirfoilEngine;
-  const $ = id => document.getElementById(id);
+  const { $, clip, minus, fixed, short, degrees, reText, figures, plain, span, node, drawing, path, outlinePath, numberField, copy, save } = window.Page;
 
   // ================================================================ settings
   const RE_STEPS = [2e5, 3e5, 5e5, 7e5, 1e6, 1.5e6, 2e6, 3e6, 4e6, 5e6, 6e6, 7e6, 8e6, 9e6, 1e7];
@@ -24,7 +25,6 @@
   };
   const BEYOND_EXAMPLES = ['6409', '6412', '6424', '4430', '7415', '8318', '9312'];
   const MOST_FOILS = 6;                                       // one per colour in style.css
-  const AIR = { density: 1.225, viscosity: 1.46e-5 };         // sea level, 15 °C (kg/m³, m²/s)
   const WARNING = 'calculated / extrapolated numbers, not actual test data';
 
   // ================================================================ state
@@ -32,7 +32,8 @@
     foils: [], selected: 0, alpha: START.alpha,               // no foils: a blank page
     view: 'polars',                                           // polars, point, find or accuracy
     graph: 'lift',                                            // the one a phone shows
-    show: { tunnel: true, stall: true, ideal: false, colour: 'pressure', lines: true, arrows: false, transition: true },
+    air: { chord: 1, altitude: 0 },                           // what turns a Reynolds number into a speed
+    show: { tunnel: true, stall: true, ideal: false, computed: false, colour: 'pressure', lines: true, arrows: false, transition: true },
   };
   let lastId = 0;
 
@@ -58,9 +59,9 @@
   /** Change the shape or the Reynolds number of the selected foil. On a blank page a number brings the first foil. */
   function reshape(part) {
     if (!state.foils.length) { addFoil({ re: START.re, ...part }); changed(); return; }
-    const { camber, position, thickness, re } = selected().data;
-    const shape = { camber, position, thickness, re, ...part };
-    shape.thickness = Math.min(shape.thickness, thickest(shape.camber, shape.position));
+    const { five, camber, position, thickness, re } = selected().data;
+    const shape = { five, camber, position, thickness, re, ...part };
+    shape.thickness = Math.min(shape.thickness, thickest(shape.camber, shape.position, shape.five));
     selected().data = new Foil(shape);
     changed();
   }
@@ -85,6 +86,8 @@
       state.selected = (state.foils[+extra.s || 0] || state.foils[0]).id;
     }
     if (Number.isFinite(+extra.a)) state.alpha = clip(+extra.a, ALPHA.min, ALPHA.max);
+    if (+extra.c > 0) state.air.chord = clip(+extra.c, 0.02, 20);
+    if (+extra.h > 0) state.air.altitude = clip(+extra.h, 0, Air.HIGHEST);
     if (hasView) state.view = extra.v;
     return foils.length > 0 || hasView;
   }
@@ -96,7 +99,8 @@
     addressTimer = setTimeout(() => {
       const list = state.foils.map(f => `${f.data.name}@${Math.round(f.data.re / 1000)}`).join(',');
       const at = state.foils.indexOf(selected()), view = state.view === 'polars' ? '' : `v=${state.view}`;
-      const parts = list ? [list, `a=${state.alpha}`, view, at ? `s=${at}` : ''] : [view];
+      const { chord, altitude } = state.air, air = [chord === 1 ? '' : `c=${+chord.toFixed(3)}`, altitude ? `h=${Math.round(altitude)}` : ''];
+      const parts = list ? [list, `a=${state.alpha}`, view, at ? `s=${at}` : '', ...air] : [view];
       const hash = parts.filter(Boolean).map((text, i) => (i ? '&' : '#') + text).join('');
       if (hash !== location.hash) replaceAddress(hash || location.pathname + location.search);
     }, 500);
@@ -106,12 +110,6 @@
   }
 
   // ================================================================ words and numbers
-  const clip = (v, low, high) => Math.max(low, Math.min(high, v));
-  const minus = text => String(text).replace('-', '−');
-  const fixed = (v, digits) => minus((Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v).toFixed(digits));
-  const short = digits => v => minus(+v.toFixed(digits));                       // 0.50 -> 0.5
-  const degrees = angle => `${minus(+angle.toFixed(1))}°`;
-  const reText = re => re >= 1e6 ? `${+(re / 1e6).toFixed(2)} million` : `${Math.round(re / 1000)} 000`;
   const glide = r => Math.abs(r.cl) < 0.005 ? 0 : r.cl / r.cd;
 
   function describe(f) {
@@ -122,23 +120,6 @@
     return shape;
   }
 
-  /** node('button', { class: 'x', onclick: f }, 'text') makes an element. */
-  function node(tag, attributes = {}, ...children) {
-    const e = document.createElement(tag);
-    for (const [name, value] of Object.entries(attributes)) {
-      if (name.startsWith('on')) e.addEventListener(name.slice(2), value);
-      else if (value !== false && value != null) e.setAttribute(name, value === true ? '' : value);
-    }
-    e.append(...children);
-    return e;
-  }
-  function drawing(viewBox, className, content) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', viewBox); svg.setAttribute('class', className); svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML = content;
-    return svg;
-  }
-
   const colourOf = entry => `var(--curve-${entry.colour + 1})`;
   const cssColour = entry => getComputedStyle(document.documentElement).getPropertyValue(`--curve-${entry.colour + 1}`).trim();
   /** A short piece of the foil's line, dashed when the section is beyond the tested ones. */
@@ -146,17 +127,12 @@
     const dash = entry.data.beyond ? ' stroke-dasharray="5 3.5"' : '';
     return drawing('0 0 24 10', 'sample', `<line x1="1" x2="23" y1="5" y2="5" stroke="${colourOf(entry)}"${dash}/>`);
   }
-  /** Points as an SVG path. */
-  const path = points => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
-  /** The outline of a foil as an SVG path, `size` long, nose at (left, middle). */
-  const outlinePath = (f, size, left, middle) => path(E.coordinates(f.m, f.p, f.t, 40).map(([x, y]) => [left + x * size, middle - y * size])) + 'Z';
-
   // ================================================================ the four polar graphs
   const isPhone = matchMedia('(max-width: 759px)');
   /** Rows for the readout under the mouse: one per foil. */
   const readAtAngle = text => angle => [{ name: 'at', value: degrees(angle) },
     ...shownFoils().map(f => ({ colour: f.colour, name: f.data.name, value: f.data.hasAnswer(angle) ? text(f.data.at(angle)) : '–' }))];
-  const nearestLift = (f, cl) => f.usable.reduce((best, r) => !best || Math.abs(r.cl - cl) < Math.abs(best.cl - cl) ? r : best, null);
+  const nearestLift = (f, cl) => f.polar.rows.reduce((best, r) => !best || Math.abs(r.cl - cl) < Math.abs(best.cl - cl) ? r : best, null);
 
   const angleGraph = (host, title, y, text) => new Graph($(host), { title, x: 'angle of attack, degrees', y, pick: setAlpha, read: readAtAngle(text) });
   const graphs = {
@@ -202,50 +178,67 @@
     const onScreen = name => !isPhone.matches || state.graph === name;
     const look = f => ({ colour: f.colour, dashed: f.data.beyond, strong: f === main });
     const [angleOf, cl, cd, cm] = ['alpha', 'cl', 'cd', 'cm'].map(key => r => r[key]);
-    const answers = f => f.polar.answers, usable = f => f.usable;
+    /** The rows of a foil up to its stall, and the stall itself at the end. */
+    const upToStall = f => f.polar.stall.known ? [...f.polar.rows, f.at(f.polar.stall.alpha)] : f.polar.rows;
     /** One line per foil, and a dot on it at the current angle. */
-    const lines = (rows, x, y) => order.map(f => ({ ...look(f), points: rows(f.data).map(r => [x(r), y(r)]) }));
-    const marks = (x, y, conditions) => order
-      .filter(f => f.data.hasAnswer(alpha) && (!conditions || conditions.includes(f.data.condition(alpha))))
+    const lines = (x, y) => order.map(f => ({ ...look(f), points: upToStall(f.data).map(r => [x(r), y(r)]) }));
+    const marks = (x, y, conditions = ['good', 'close']) => order.filter(f => conditions.includes(f.data.condition(alpha)))
       .map(f => ({ ...look(f), x: x(f.data.at(alpha)), y: y(f.data.at(alpha)) }));
-    const BEFORE_STALL = ['good', 'optimistic'];              // drag is only drawn for lift a real section can reach
-    const all = (rows, value) => order.flatMap(f => rows(f.data).map(value));
+    const all = value => order.flatMap(f => f.data.polar.rows.map(value));
 
     const tunnel = show.tunnel
       ? order.map(f => ({ colour: f.colour, name: f.data.name, points: tunnelLift(f.data) })).filter(d => d.points.length) : [];
     const measured = tunnel.flatMap(d => d.points).filter(([a]) => a >= ALPHA.min && a <= ALPHA.max).map(([, lift]) => lift);
-    const liftAxis = { ...Graph.axis([...all(answers, cl), ...measured], 0.5, { min: -0.5, max: 1.5, most: 7 }), format: short(1) };
+    const liftAxis = { ...Graph.axis([...all(cl), ...measured], 0.5, { min: -0.5, max: 1.5, most: 7 }), format: short(1) };
 
     if (onScreen('lift')) {
-      const { stall, rows } = main.data.polar, spread = MODEL.stall.liftMargin;
-      const zone = { left: stall.from, right: stall.to, bottom: (1 - spread) * stall.cl, top: (1 + spread) * stall.cl };
-      const ideal = { colour: 'quiet', points: rows.map(r => [r.alpha, r.ideal]) };
+      const { stall, after } = main.data.polar, { rows: computed } = main.data.curve;
+      const zone = { left: stall.from, right: stall.to, bottom: 0.95 * stall.cl, top: 1.05 * stall.cl };
+      const within = r => r.alpha >= ALPHA.min && r.alpha <= ALPHA.max;
+      const ideal = { colour: 'quiet', points: computed.filter(within).map(r => [r.alpha, r.ideal]) };
+      const before = { colour: 'quiet', dashed: true, points: computed.filter(r => within(r) && r.known > 0.5).map(r => [r.alpha, r.cl]) };
+      const fallen = { colour: main.colour, dotted: true, points: [[stall.alpha, stall.cl], ...after.map(r => [r.alpha, r.cl])] };
+      const tags = [];
+      if (show.ideal) tags.push({ x: 0, y: main.data.flow.lift(0), dx: -8, dy: -6, anchor: 'end', text: 'no friction' });
+      if (show.computed) tags.push({ x: ALPHA.max, y: before.points.at(-1)[1], dx: -4, dy: -8, anchor: 'end', text: 'as computed' });
       graphs.lift.draw({
         x: angleAxis, y: liftAxis,
-        lines: [...(show.ideal ? [ideal] : []), ...lines(answers, angleOf, cl)],
-        marks: marks(angleOf, cl), dots: tunnel,
-        zones: show.stall && stall.known ? [zone] : [],
-        tags: show.ideal ? [{ x: 0, y: main.data.flow.lift(0), dx: -8, dy: -6, anchor: 'end', text: 'no friction' }] : [],
+        lines: [...(show.ideal ? [ideal] : []), ...(show.computed ? [before] : []), ...(stall.known ? [fallen] : []), ...lines(angleOf, cl)],
+        marks: marks(angleOf, cl, ['good', 'close', 'stalled']), dots: tunnel, zones: show.stall && stall.known ? [zone] : [], tags,
       });
     }
     if (onScreen('drag')) {
-      const most = Math.min(0.05, Math.max(0, ...all(usable, cd)));
+      const most = Math.min(0.05, Math.max(0, ...all(cd)));
       const measuredDrag = tunnel.filter(d => d.name === '0012')
         .map(d => ({ colour: d.colour, points: MODEL.windTunnel.drag0012.map(([lift, drag]) => [drag, lift]) }));
       graphs.drag.draw({
         x: { ...Graph.axis([most], 0.005, { min: 0, max: 0.015, most: 5 }), format: short(4) }, y: liftAxis,
-        lines: lines(usable, cd, cl), marks: marks(cd, cl, BEFORE_STALL), dots: measuredDrag,
+        lines: lines(cd, cl), marks: marks(cd, cl), dots: measuredDrag,
       });
     }
     if (onScreen('glide')) graphs.glide.draw({
-      x: angleAxis, y: { ...Graph.axis(all(usable, glide), 25, { min: 0, max: 50, most: 6 }), min: 0 },
-      lines: lines(usable, angleOf, glide), marks: marks(angleOf, glide, BEFORE_STALL),
+      x: angleAxis, y: { ...Graph.axis(all(glide), 25, { min: 0, max: 50, most: 6 }), min: 0 },
+      lines: lines(angleOf, glide), marks: marks(angleOf, glide),
     });
     if (onScreen('moment')) graphs.moment.draw({
-      x: angleAxis, y: { ...Graph.axis(all(usable, cm), 0.05, { min: -0.05, max: 0.05, most: 6 }), format: short(2) },
-      lines: lines(answers, angleOf, cm), marks: marks(angleOf, cm),
+      x: angleAxis, y: { ...Graph.axis(all(cm), 0.05, { min: -0.05, max: 0.05, most: 6 }), format: short(2) },
+      lines: lines(angleOf, cm), marks: marks(angleOf, cm),
     });
     drawLegend(tunnel.map(d => d.name));
+    drawKey();
+  }
+
+  /** What people look for first, for the selected foil. */
+  function drawKey() {
+    const { key, polar } = selected().data, item = (name, value, where) => node('div', {}, node('dt', {}, name), node('dd', {}, node('b', {}, value), ` ${where}`));
+    $('key').hidden = !key;
+    document.body.classList.toggle('keyed', Boolean(key));    // style.css makes room for it
+    if (!key) return;
+    $('key').replaceChildren(
+      item('Best lift/drag', fixed(key.glide, 0), `at ${degrees(key.glideAlpha)}`),
+      item('Lowest drag', fixed(key.cd, 4), `at Cl ${fixed(key.cdCl, 1)}`),
+      key.stall ? item('Stall', degrees(key.stall.alpha), `at Cl ${fixed(key.stall.cl, 2)}`) : item('Answers end', degrees(polar.last), 'before any stall'),
+      item('Zero lift', key.zeroLift === null ? `below ${degrees(ALPHA.min)}` : degrees(key.zeroLift), key.moment === null ? '' : `with Cm ${fixed(key.moment, 3)}`));
   }
 
   function drawLegend(measured) {
@@ -258,7 +251,7 @@
       items.push(['ring', `wind tunnel, Reynolds ${re} million`]);
     }
     if (shownFoils().some(f => f.data.beyond)) items.push(['dashes', 'calculated only, no test data']);
-    if (['all', 'lift'].includes(only) && state.show.stall && selected().data.polar.stall.known) items.push(['box', 'expected stall']);
+    if (['all', 'lift'].includes(only) && state.show.stall && selected().data.polar.stall.known) items.push(['box', 'where stall is expected'], ['points', 'after it, a rough guide']);
     $('legend').replaceChildren(...items.map(([sign, text]) => node('span', {}, node('i', { class: sign }), text)));
   }
 
@@ -275,18 +268,19 @@
   }
 
   function drawPoint() {
-    const { alpha, show } = state, main = selected(), f = main.data, now = f.at(alpha), angle = f.drawingAngle(alpha);
+    const { alpha, show } = state, main = selected(), f = main.data, now = f.at(alpha), upper = now.cl >= 0;
     const rough = ['stalled', 'unknown'].includes(f.condition(alpha));
     picture.draw(f.flow, {
-      angle, tilt: angle, colour: show.colour, lines: show.lines, arrows: show.arrows, fade: rough,
+      angle: alpha, tilt: alpha, colour: show.colour, lines: show.lines, arrows: show.arrows, fade: rough,
+      wake: f.condition(alpha) === 'unknown' ? null : { from: now.attached, upper },
       transition: show.transition && !rough ? [now.xtrTop, now.xtrBottom] : null, line: cssColour(main),
     });
     const signs = { pressure: [['suction', 'low pressure'], ['push', 'high pressure']], speed: [['fast', 'fast air']], none: [] }[show.colour];
     $('colour-key').replaceChildren(...signs.map(([name, text]) => node('span', {}, node('i', { style: `background: var(--${name})` }), text)));
 
-    const order = inDrawingOrder().map(o => ({ entry: o, surface: o.data.flow.surfacePressure(o.data.drawingAngle(alpha)) }));
+    const order = inDrawingOrder().map(o => ({ entry: o, surface: o.data.flow.surfacePressure(o.data.pressureAngle(alpha)) }));
     const lowest = Math.max(-10, Math.min(...order.flatMap(o => [...o.surface.cp])));
-    const mine = order.at(-1).surface, upper = now.cl >= 0;
+    const mine = order.at(-1).surface;
     graphs.pressure.options.read = x => [{ name: 'at', value: `${Math.round(x)}%` }, ...order.map(({ entry, surface }) => ({
       colour: entry.colour, name: entry.data.name,
       value: `${fixed(sideCp(surface, x / 100, true), 2)} top, ${fixed(sideCp(surface, x / 100, false), 2)} bottom`,
@@ -306,7 +300,7 @@
 
   // ================================================================ the foil table, the status line, the warning
   const CONDITIONS = {                                        // sign and word for each answer of foil.condition()
-    good: ['good', 'attached'], optimistic: ['warn', 'lift reads high'], close: ['warn', 'close to stall'],
+    good: ['good', 'attached'], close: ['warn', 'close to stall'],
     stalled: ['bad', 'stalled'], unknown: ['bad', 'no answer'],
   };
 
@@ -326,7 +320,7 @@
       node('td', { class: 'wide' }, reText(f.re)),
       cell(fixed(now.cl, 2)), cell(fixed(now.cd, 4)), cell(fixed(glide(now), 0)), node('td', { class: 'moment' }, sure ? fixed(now.cm, 3) : '–'),
       node('td', { class: 'wide' }, sure ? `${Math.round(100 * now.xtrTop)}, ${Math.round(100 * now.xtrBottom)}%` : '–'),
-      node('td', { class: 'wide flow' }, node('i', { class: sign }), word),
+      node('td', { class: 'wide flow' }, node('i', { class: sign }), sign === 'good' && now.attached < 0.9 ? `separates at ${Math.round(100 * now.attached)}%` : word),
       node('td', { class: 'end' }, show, drop));
     row.addEventListener('click', e => {
       if (e.target.closest('.end') || current) return;
@@ -338,13 +332,12 @@
 
   /** One sentence about stall for the selected foil. */
   function statusText(f, condition) {
-    const { stall, last, answers } = f.polar;
-    const where = stall.known ? `near ${degrees(Math.round(stall.alpha))}, at a lift of about ${fixed(stall.cl, 1)}` : '';
-    if (!answers.length) return `XFoil finds no steady flow for ${f.name} at this Reynolds number. Try a higher one.`;
+    const { stall, last, rows } = f.polar;
+    const where = stall.known ? `near ${degrees(Math.round(stall.alpha))}, at a lift coefficient of about ${fixed(stall.cl, 1)}` : '';
+    if (!rows.length) return `XFoil finds no steady flow for ${f.name} at this Reynolds number. Try a higher one.`;
     switch (condition) {
-      case 'optimistic': return `Lift reads high here. Real sections like ${f.name} stall ${where}.`;
       case 'close': return `Close to stall. Real sections like ${f.name} stall ${where}.`;
-      case 'stalled': return 'Stalled. Real air has broken away from the surface, so the numbers and the picture are rough.';
+      case 'stalled': return `Stalled. The air breaks away ${Math.round(100 * f.at(state.alpha).attached)}% of the way back. From here on the numbers are a rough guide.`;
       case 'unknown': return 'No answer at this angle. XFoil finds no steady flow here, so the network has nothing to go by.';
     }
     if (stall.known) return `NACA ${f.name} ${f.beyond ? 'might' : 'should'} stall ${where}.`;
@@ -382,7 +375,7 @@
   });
   $('copy-foil').addEventListener('click', () => {
     const f = selected().data, lower = RE_STEPS.filter(re => re <= f.re / 2).at(-1), higher = RE_STEPS.find(re => re >= f.re * 2);
-    addFoil({ camber: f.camber, position: f.position, thickness: f.thickness, re: lower || higher });
+    addFoil({ five: f.five, camber: f.camber, position: f.position, thickness: f.thickness, re: lower || higher });
     changed();
   });
 
@@ -407,8 +400,6 @@
       if (document.activeElement !== value) value.value = text;
     };
   }
-  const span = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
-  const plain = text => parseFloat(String(text).replace(/\s/g, '').replace('−', '-').replace(',', '.'));
   function placeTick(tick, share, text) { tick.textContent = text; tick.style.setProperty('--at', share); }
 
   const updates = [slider($('alpha'), $('alpha-value'),
@@ -427,7 +418,7 @@
       track.classList.add('limited');
     }
     $('levers').append(row);
-    const update = slider(range, value, { steps, show, read, get: () => selected().data[key], set: v => reshape({ [key]: v }) });
+    const update = slider(range, value, { steps, show, read, get: () => selected().data[key], set: v => { $('air-note').textContent = ''; reshape({ [key]: v }); } });
     updates.push(() => {
       update();
       const off = key === 'position' && !selected().data.camber;                 // no camber, no position
@@ -480,25 +471,40 @@
     $('number-sample').replaceChildren(sampleOf(entry));
 
     // The shape with its camber line, 300 units wide and stretched to the column.
-    const size = 292, height = Math.round(Math.max(44, (f.t + 0.6 * f.m) * size + 14)), middle = height / 2 + 0.55 * f.m * size;
-    const line = path(span(0, 1, 0.05).map(x => [4 + x * size, middle - E.camberLine(x, f.m, f.p).y * size]));
+    const size = 292, height = Math.round(Math.max(44, (f.shape.t + 0.6 * f.shape.m) * size + 14)), middle = height / 2 + 0.55 * f.shape.m * size;
+    const line = path(span(0, 1, 0.05).map(x => [4 + x * size, middle - f.shape.line(x).y * size]));
     $('outline').setAttribute('viewBox', `0 0 300 ${height}`);
-    $('outline').innerHTML = `<path class="body" d="${outlinePath(f, size, 4, middle)}" stroke="${colourOf(entry)}"/><path class="camber" d="${line}"/>`;
+    $('outline').innerHTML = `<path class="body" d="${outlinePath(f.shape, size, 4, middle)}" stroke="${colourOf(entry)}"/><path class="camber" d="${line}"/>`;
 
     $('alpha-tick').hidden = !stall.known;
     if (stall.known) placeTick($('alpha-tick'), (stall.alpha - ALPHA.min) / (ALPHA.max - ALPHA.min), 'stall');
 
-    // What the numbers mean for a metre of wing: of a model aircraft at low Reynolds numbers, else of a real one.
-    const chord = f.re < 7e5 ? 0.25 : 1, speed = f.re * AIR.viscosity / chord;
-    const mass = 0.5 * AIR.density * speed ** 2 * chord * now.cl / 9.81, size_ = Math.abs(mass);
-    const load = f.hasAnswer(state.alpha) && size_ > 0.1
-      ? `, and a metre of wing ${mass > 0 ? 'lifts' : 'is pushed down by'} ${size_ < 10 ? size_.toFixed(1) : Math.round(size_)} kg` : '';
-    $('meaning').textContent = `With a ${chord < 1 ? '25 cm' : '1 m'} chord that is ${Math.round(speed * 3.6)} km/h${load}.`;
+    // What the coefficients mean for a metre of wing with this chord.
+    const { chord, altitude } = state.air, air = Air.at(altitude), speed = Air.speed(f.re, chord, altitude);
+    const force = 0.5 * air.density * speed ** 2 * chord, lift = force * now.cl / Air.GRAVITY, mach = speed / air.sound;
+    const parts = [`Mach ${fixed(mach, 2)}${mach > 0.3 ? ', too fast for these numbers' : ''}.`];
+    if (f.hasAnswer(state.alpha)) parts.push(`At ${degrees(state.alpha)} a metre of this wing ${lift < 0 ? 'is pushed down by' : 'lifts'} ${figures(Math.abs(lift))} kg and drags with ${figures(force * now.cd)} N.`);
+    $('meaning').textContent = parts.join(' ');
   }
+
+  // ---- speed, chord and altitude: another way to say what the Reynolds number is
+  function setAir(part, speed = Air.speed(selected().data.re, state.air.chord, state.air.altitude)) {
+    Object.assign(state.air, part);
+    const re = Air.reynolds(speed, state.air.chord, state.air.altitude), low = RE_STEPS[0], high = RE_STEPS.at(-1);
+    $('air-note').textContent = re < 0.995 * low || re > 1.005 * high
+      ? `That would be Reynolds ${reText(re)}. The networks know ${reText(low)} to ${reText(high)}, so the speed was changed.` : '';
+    reshape({ re: Math.round(clip(re, low, high) / 1000) * 1000 });
+  }
+  const airFields = [
+    numberField($('air-speed'), { get: () => 3.6 * Air.speed(selected().data.re, state.air.chord, state.air.altitude), set: v => setAir({}, v / 3.6), show: figures, low: 0 }),
+    numberField($('air-chord'), { get: () => state.air.chord, set: v => setAir({ chord: v }), show: v => minus(+v.toFixed(3)), low: 0.02, high: 20 }),
+    numberField($('air-altitude'), { get: () => state.air.altitude, set: v => setAir({ altitude: v }), show: v => minus(Math.round(v)), low: 0, high: Air.HIGHEST }),
+  ];
+  updates.push(...airFields);
 
   // ---- what the graphs and the picture show
   const DISPLAY = {
-    polars: [['tunnel', 'Wind-tunnel data'], ['stall', 'Expected stall'], ['ideal', 'Lift without friction']],
+    polars: [['tunnel', 'Wind-tunnel data'], ['stall', 'Expected stall'], ['computed', 'Lift as computed, before the stall correction'], ['ideal', 'Lift without friction']],
     point: [['lines', 'Streamlines'], ['arrows', 'Pressure arrows'], ['transition', 'Where the air turns turbulent']],
   };
   function drawDisplay() {
@@ -542,6 +548,7 @@
     const blank = !state.foils.length;
     document.body.classList.toggle('blank', blank);           // style.css hides the table and the sliders
     $('open-export').disabled = blank;
+    if (blank || state.view !== 'polars') document.body.classList.remove('keyed');
     writeAddress();
     if (!DISPLAY[state.view]) return;                         // the search and the accuracy page do not depend on the foils
     drawWarning();
@@ -573,9 +580,9 @@
       }
       const f = new Foil(shape);
       if (f.beyond && !beyond) continue;
-      const { answers, stall, last } = f.polar, k = answers.findIndex((r, i) => i > 0 && answers[i - 1].cl <= cl && r.cl >= cl);
-      if (k < 1 || cl > (1 - MODEL.stall.liftMargin) * stall.cl) continue;                 // a real section does not reach this lift
-      const a = answers[k - 1], b = answers[k], alpha = a.alpha + (cl - a.cl) / (b.cl - a.cl) * (b.alpha - a.alpha);
+      const { rows, stall, last } = f.polar, k = rows.findIndex((r, i) => i > 0 && rows[i - 1].cl <= cl && r.cl >= cl);
+      if (k < 1) continue;                                    // a real section does not reach this lift
+      const a = rows[k - 1], b = rows[k], alpha = a.alpha + (cl - a.cl) / (b.cl - a.cl) * (b.alpha - a.alpha);
       const left = Math.min(stall.alpha, last) - alpha;       // degrees up to stall, or up to where the answers end
       if (left >= room) found.push({ f, alpha, now: f.at(alpha), room: left });
     }
@@ -586,8 +593,8 @@
   function readForm() {
     const n = id => parseFloat($(id).value), [low, high] = MODEL.range.thickness, byLift = $('fields-wing').hidden, speed = n('f-speed') / 3.6;
     const job = {
-      cl: byLift ? n('f-cl') : 2 * n('f-mass') * 9.81 / (AIR.density * speed ** 2 * n('f-area')),
-      re: byLift ? n('f-re') * 1e6 : speed * n('f-chord') / AIR.viscosity,
+      cl: byLift ? n('f-cl') : 2 * n('f-mass') * Air.GRAVITY / (Air.at(0).density * speed ** 2 * n('f-area')),
+      re: byLift ? n('f-re') * 1e6 : Air.reynolds(speed, n('f-chord'), 0),
       thin: Math.round(clip(n('f-thin'), low, high)), thick: Math.round(clip(n('f-thick'), low, high)),
       room: Math.max(0, n('f-room')), beyond: $('f-beyond').checked,
     };
@@ -623,7 +630,7 @@
   });
 
   function matchRow({ f, alpha, now, room }, job) {
-    const thumb = drawing('0 0 64 26', '', `<path d="${outlinePath(f, 60, 2, 15)}"/>`);
+    const thumb = drawing('0 0 64 26', '', `<path d="${outlinePath(f.shape, 60, 2, 15)}"/>`);
     const tag = f.tunnel ? node('small', {}, 'wind-tunnel data') : f.beyond ? node('small', { class: 'amber', title: WARNING }, 'calculated only') : '';
     const row = node('tr', {},
       node('th', { class: 'name', scope: 'row' }, thumb, f.name, tag),
@@ -632,7 +639,7 @@
       node('td', { class: 'end' }, node('button', { type: 'button' }, 'Open')));
     row.addEventListener('click', () => {
       const re = clip(Math.round(job.re / 1e4) * 1e4, RE_STEPS[0], RE_STEPS.at(-1));
-      const shape = { camber: f.camber, position: f.position, thickness: f.thickness, re };
+      const shape = { five: f.five, camber: f.camber, position: f.position, thickness: f.thickness, re };
       if (state.foils.length < MOST_FOILS) addFoil(shape); else reshape(shape);
       setAlpha(alpha);
       openView('polars'); scrollTo(0, 0);
@@ -641,31 +648,6 @@
   }
 
   // ================================================================ export
-  let toastTimer;
-  function toast(text) {
-    $('toast').textContent = text;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 5000);
-  }
-  async function copy(text) {
-    try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch (_) { toast('The browser blocked copying. Use Save instead.'); }
-  }
-
-  // Inside Claude the page asks Claude to save the file. Anywhere else the browser downloads it.
-  const claudeSaves = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
-  async function save(content, filename) {
-    const downloads = await claudeSaves, data = content instanceof Blob ? content : new Blob([content], { type: 'text/plain' });
-    try {
-      if (downloads) await downloads.save({ filename, data });
-      else {
-        const link = node('a', { href: URL.createObjectURL(data), download: filename });
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      }
-      toast(`Saved ${filename}.`);
-    } catch (_) { toast('Nothing was saved.'); }
-  }
-
   $('open-export').addEventListener('click', () => {
     const f = selected().data, foils = shownFoils().map(o => o.data), name = `naca${f.name}`;
     const chord = node('input', { type: 'number', min: '1', value: '1000', 'aria-label': 'Chord in millimetres' });
@@ -691,8 +673,8 @@
   $('export').addEventListener('click', e => { if (e.target === $('export')) $('export').close(); });
 
   function savePicture() {
-    const main = selected(), f = main.data, now = f.at(state.alpha), angle = f.drawingAngle(state.alpha), { colour, arrows } = state.show;
-    const options = { angle, tilt: angle, colour: colour === 'none' ? 'pressure' : colour, lines: true, arrows, line: cssColour(main) };
+    const main = selected(), f = main.data, now = f.at(state.alpha), { colour, arrows } = state.show;
+    const options = { angle: state.alpha, tilt: state.alpha, wake: { from: now.attached, upper: now.cl >= 0 }, colour: colour === 'none' ? 'pressure' : colour, lines: true, arrows, line: cssColour(main) };
     const numbers = f.hasAnswer(state.alpha) ? `, Cl ${fixed(now.cl, 2)}, Cd ${fixed(now.cd, 4)}, Cm ${fixed(now.cm, 3)}` : '';
     const notes = [`${degrees(state.alpha)}, Reynolds number ${reText(f.re)}${numbers}`];
     if (f.beyond) notes.push(`${WARNING[0].toUpperCase()}${WARNING.slice(1)}.`);
@@ -710,15 +692,15 @@
     $('facts').replaceChildren(...trust.facts.map(([value, text]) => node('div', {}, node('dt', {}, value), node('dd', {}, text))));
     $('limits').replaceChildren(...trust.limits.map(text => node('li', {}, text)));
 
-    const foil = new Foil({ camber: 0, position: 4, thickness: 12, re: 2.88e6 }), { x, cp } = foil.flow.surfacePressure(foil.drawingAngle(10));
+    const foil = new Foil({ camber: 0, position: 4, thickness: 12, re: 2.88e6 }), { x, cp } = foil.flow.surfacePressure(foil.pressureAngle(10));
     const top = Array.from(x, (v, i) => [100 * v, cp[i]]).slice(0, (x.length + 1) / 2), tenth = v => v.toFixed(1);
     new Graph($('graph-measured'), { title: 'Good: surface pressure', x: 'distance from the nose, percent of the chord', y: 'Cp' }).draw({
       x: { min: 0, max: 100, step: 20 }, y: { min: -6, max: 1, step: 1, flip: true, format: minus },
       lines: [{ colour: 0, strong: true, points: top }], dots: [{ colour: 'quiet', points: windTunnel.pressure0012.map(([a, b]) => [100 * a, b]) }],
     });
-    new Graph($('graph-clmax'), { title: 'Poor: maximum lift', x: 'measured', y: 'computed' }).draw({
+    new Graph($('graph-clmax'), { title: 'Maximum lift, before and after the correction', x: 'measured', y: 'this page' }).draw({
       x: { min: 0.8, max: 2, step: 0.2, format: tenth }, y: { min: 0.8, max: 2.2, step: 0.2, format: tenth },
-      lines: [{ colour: 'quiet', points: [[0.8, 0.8], [2, 2]] }], dots: [{ colour: 0, points: trust.clmax.map(([, tunnel, net]) => [tunnel, net]) }],
+      lines: [{ colour: 'quiet', points: [[0.8, 0.8], [2, 2]] }], dots: [{ colour: 'quiet', points: trust.clmax.map(([, tunnel, computed]) => [tunnel, computed]) }, { colour: 0, points: trust.clmax.map(([, tunnel, , corrected]) => [tunnel, corrected]) }],
       tags: [{ x: 1.8, y: 1.8, dx: 6, dy: 14, text: 'equal' }],
     });
   }

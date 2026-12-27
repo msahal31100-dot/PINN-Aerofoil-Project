@@ -6,9 +6,9 @@ import torch
 from src import config
 from src.conformal import airfoil_outline
 from src.exact_flow import ExactFlow
+from src.families import FOUR
 from src.flow import AirfoilFlow, load_flow_pinn
 from src.flow_pinn import physics_loss
-from src.naca import fold
 from src.train_flow import PointSampler, random_shapes
 
 SHAPES = [(0.0, 0.4, 0.12), (0.02, 0.4, 0.12), (0.04, 0.4, 0.24), (0.06, 0.2, 0.08), (0.06, 0.6, 0.18),      # real wings
@@ -49,7 +49,7 @@ def test_pinn_matches_exact_solution(shape):
 def test_training_shapes_never_fold():
     shapes = random_shapes(2000, np.random.default_rng(1))
     assert shapes.shape == (2000, 3)
-    assert fold(*shapes.T).max() <= config.DESIGN_MAX_FOLD
+    assert FOUR.fold(*shapes.T).max() <= config.DESIGN_MAX_FOLD
     assert (shapes[:, 2] > 0.25).mean() > 0.15                                   # thick ones are in it
 
 

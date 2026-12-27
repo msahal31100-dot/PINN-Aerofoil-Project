@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from src.families import FOUR
 from src.naca import A0_TO_A3, A4_SHARP
 
 
@@ -37,10 +38,9 @@ class Outline:
 class KarmanTrefftz:
     """(z - z_te)/(z - z_nose) = [(zeta - zeta_te)/(zeta - zeta_nose)]^n"""
 
-    def __init__(self, m, p, t):
+    def __init__(self, m, p, t, family=FOUR):
         self.m, self.p, self.t = m, p, t
-        te_slope = np.arctan(-2 * m / (1 - p))                 # camber-line angle at the TE
-        nose_slope = np.arctan(2 * m / p)                      # ... and at the nose
+        nose_slope, te_slope = (np.arctan(slope) for slope in family.end_slopes(m, p))     # camber-line angles at both ends
         half_angle = np.arctan(1.21125 * t * np.cos(te_slope))   # half the TE wedge angle
         self.te_slope, self.half_angle = te_slope, half_angle
         self.n = 2 - 2 * half_angle / np.pi                    # exponent that removes the corner
@@ -77,7 +77,7 @@ class KarmanTrefftz:
                 / ((zeta - self.zeta_te) * (zeta - self.zeta_nose)))
 
 
-def surface_and_tangent(m, p, t, beta, upper):
+def surface_and_tangent(m, p, t, beta, upper, family=FOUR):
     """Surface points z(beta) and dz/dbeta, with x = (1 - cos beta)/2 along the chord."""
     a0, a1, a2, a3 = A0_TO_A3
     a4 = A4_SHARP
@@ -86,10 +86,8 @@ def surface_and_tangent(m, p, t, beta, upper):
     dyt = 5 * t * (0.5 * a0 * np.cos(beta / 2)
                    + (a1 + 2 * a2 * x + 3 * a3 * x**2 + 4 * a4 * x**3) * dx)
 
-    scale = np.where(x < p, m / p**2, m / (1 - p) ** 2)
-    yc = np.where(x < p, scale * (2 * p * x - x**2), scale * (1 - 2 * p + 2 * p * x - x**2))
-    slope = 2 * scale * (p - x)
-    angle, dangle = np.arctan(slope), -2 * scale * dx / (1 + slope**2)
+    yc, slope, bend = family.camber_line(x, m, p)
+    angle, dangle = np.arctan(slope), bend * dx / (1 + slope**2)
 
     side = 1 if upper else -1
     normal = 1j * np.exp(1j * angle)                       # unit normal to the camber line
@@ -98,14 +96,14 @@ def surface_and_tangent(m, p, t, beta, upper):
     return z, dz
 
 
-def airfoil_outline(m, p, t, n_per_side=100):
+def airfoil_outline(m, p, t, n_per_side=100, family=FOUR):
     """Map the airfoil surface and describe it as R(theta) in the circle plane."""
     m, p, t = (np.atleast_1d(np.asarray(v, dtype=float)).reshape(-1, 1) for v in (m, p, t))
-    kt = KarmanTrefftz(m, p, t)
+    kt = KarmanTrefftz(m, p, t, family)
 
     beta = np.linspace(0, np.pi, n_per_side + 1)[None, :]
-    z_up, dz_up = surface_and_tangent(m, p, t, beta[:, ::-1], upper=True)     # TE -> nose
-    z_lo, dz_lo = surface_and_tangent(m, p, t, beta[:, 1:], upper=False)      # nose -> TE
+    z_up, dz_up = surface_and_tangent(m, p, t, beta[:, ::-1], True, family)     # TE -> nose
+    z_lo, dz_lo = surface_and_tangent(m, p, t, beta[:, 1:], False, family)      # nose -> TE
     z = np.concatenate([z_up, z_lo], axis=1)
     dz = np.concatenate([-dz_up, dz_lo], axis=1)            # derivative along the walk
     below = np.arange(z.shape[1])[None, :] > n_per_side

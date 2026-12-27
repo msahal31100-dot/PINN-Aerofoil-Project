@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from src.predict import Airfoil
-from src.stall import computed_peak, data_range, estimate_stall, leave_one_out, measured_stalls
+from src.stall import BEND_FROM, RealSection, computed_peak, data_range, estimate_stall, flat_plate, leave_one_out, measured_stalls
 
 
 def test_sections_left_out_are_estimated_well():
@@ -63,3 +63,32 @@ def test_peak_is_only_real_when_lift_drops_or_levels_off():
     rising, falling = np.array([0.1, 0.5, 0.9, 1.2]), np.array([0.1, 0.8, 1.2, 1.0])
     assert computed_peak(rising, 0, 3) == (3, False)
     assert computed_peak(falling, 0, 3) == (2, True)
+
+
+@pytest.mark.parametrize("naca, reynolds", [("0012", 6e6), ("2412", 3e6), ("4424", 9e6), ("6412", 1e6), ("0009", 5e5)])
+def test_real_curve_leaves_the_computed_one_smoothly_and_ends_in_the_stall(naca, reynolds):
+    airfoil = Airfoil(naca)
+    section, stall = RealSection(airfoil, reynolds), estimate_stall(airfoil, reynolds)
+    alpha = np.arange(0, stall["alpha"], 0.02)
+    lift, computed = section.at(alpha)["cl"], np.interp(alpha, section.alpha, section.cl)
+    below = computed < BEND_FROM * stall["cl"]
+    np.testing.assert_allclose(lift[below], computed[below])                    # nothing changes at low lift
+    assert np.all(lift <= computed + 0.01) and np.all(np.diff(lift) > -1e-9)     # it only ever loses lift, and rises up to the stall
+    assert np.abs(np.diff(lift, 2)).max() < 2e-3                                # no kink
+    assert float(section.at(stall["alpha"])["cl"]) == pytest.approx(stall["cl"], abs=1e-6)
+
+
+def test_after_the_stall_a_section_becomes_a_flat_plate():
+    section = RealSection(Airfoil("0012"), 6e6)
+    late = section.at(30)
+    assert [float(late["cl"]), float(late["cd"])] == pytest.approx([float(v) for v in flat_plate(30)])
+    assert not section.at(12)["stalled"] and section.at(17)["stalled"]
+    # Ladson 1988, NACA 0012 at 18.2 degrees: lift 1.19, drag 0.25
+    assert float(section.at(18.2)["cl"]) == pytest.approx(1.19, abs=0.4) and float(section.at(18.2)["cd"]) == pytest.approx(0.25, abs=0.06)
+
+
+def test_without_a_known_stall_the_curve_is_not_bent():
+    airfoil = Airfoil("0006")
+    section = RealSection(airfoil, 5e5)
+    assert float(section.at(4)["cl"]) == pytest.approx(float(airfoil.solve(4.0, 5e5)["cl"]), abs=1e-3)
+    assert section.at(12)["stalled"]

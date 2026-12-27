@@ -2,6 +2,7 @@
 
     python -m src.validate            uses the saved XFoil reference runs
     python -m src.validate --xfoil    repeats those runs first (needs XFoil)
+    python -m src.validate --keep-times    does not measure the speed again, for when the computer is busy
 
 Three separate questions:
     1. Flow PINN against the exact potential-flow solution, on airfoils it never saw.
@@ -26,7 +27,7 @@ from src.flow import AirfoilFlow
 from src.naca import beyond_tests, naca_label, parse_naca
 from src.plotting import INK, INK_SECONDARY, PREDICTION, SERIES, XFOIL, apply_style
 from src.predict import Airfoil, load_viscous_net, plot_flow
-from src.stall import CALIBRATION_FILE, calibrate, leave_one_out, load_calibration, measured_stalls
+from src.stall import BEND_FROM, CALIBRATION_FILE, RealSection, calibrate, leave_one_out, load_calibration, measured_stalls
 from src.train_viscous import load_dataset, predict, scores
 
 CATALOGUE_FILE = config.RESULTS_DIR / "xfoil_catalogue.csv"
@@ -177,7 +178,30 @@ def check_stall():
     load_calibration.cache_clear()
     check = leave_one_out(table)
     check.to_csv(config.RESULTS_DIR / "stall_check.csv", index=False, float_format="%.4f")
-    return check
+    return check, check_bend(table)
+
+
+def check_bend(table):
+    """Lift of NACA 0012 between 8 degrees and the stall, against three wind-tunnel curves.
+
+    As computed, and bent to the stall from different shares of the maximum lift (BEND_FROM in stall.py is one of
+    them). The stall itself is estimated from the other 15 sections, so NACA 0012 does not help itself.
+    """
+    others, airfoil = calibrate(table[table.naca != "0012"]), Airfoil("0012")
+    tunnel = pd.read_csv(config.WIND_TUNNEL_DIR / "naca0012_lift_drag.csv")
+    curves = [("Abbott & von Doenhoff 1959", RE_0012), ("Ladson 1988 (120 grit)", RE_0012), ("Gregory & O'Reilly 1970", RE_PRESSURE)]
+    rows = []
+    for share in [None, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]:
+        row = {"bend_from": share or "as computed"}
+        for source, reynolds in curves:
+            section = RealSection(airfoil, reynolds, others, share or BEND_FROM)
+            points = tunnel[(tunnel.source == source) & tunnel.alpha_deg.between(8, section.sides[0]["stall"])]
+            lift = section.at(points.alpha_deg)["cl"] if share else airfoil.solve(points.alpha_deg, reynolds)["cl"]
+            row[source] = np.abs(lift - points.cl).mean()
+        rows.append({**row, "mean": np.mean([row[source] for source, _ in curves])})
+    rows = pd.DataFrame(rows).set_index("bend_from")
+    rows.to_csv(config.RESULTS_DIR / "stall_bend.csv", float_format="%.4f")
+    return rows
 
 
 # ---- Speed ---------------------------------------------------------------------------
@@ -401,6 +425,7 @@ def markdown_table(header, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--xfoil", action="store_true", help="repeat the XFoil reference runs")
+    parser.add_argument("--keep-times", action="store_true", help="keep the times measured last")
     args = parser.parse_args()
     config.FIGURES_DIR.mkdir(exist_ok=True)
     apply_style()
@@ -410,8 +435,9 @@ def main():
     flow = check_flow()
     test, regions, stall, known_right = check_viscous()
     family = check_wind_tunnel_family()
-    stall_check = check_stall()
-    speed = measure_speed()
+    stall_check, bend = check_stall()
+    old = config.RESULTS_DIR / "summary.json"
+    speed = {k: v for k, v in json.loads(old.read_text()).items() if k.endswith("_s")} if args.keep_times and old.exists() else measure_speed()
     models = pd.read_csv(config.RESULTS_DIR / "viscous_test_scores.csv", index_col=0)
     log = pd.read_csv(config.XFOIL_LOG_FILE)
 
@@ -439,6 +465,8 @@ def main():
         "stall_angle_mae": (stall_check.angle_estimate - stall_check.angle_tunnel).abs().mean(),
         "stall_angle_bias_computed": (stall_check.angle_computed - stall_check.angle_tunnel).mean(),
         "stall_clmax_mape": 100 * (stall_check.clmax_estimate / stall_check.clmax_tunnel - 1).abs().mean(),
+        "stall_clmax_mape_computed": 100 * (stall_check.clmax_computed / stall_check.clmax_tunnel - 1).abs().mean(),
+        "near_stall_cl_mae": bend.loc[BEND_FROM, "mean"], "near_stall_cl_mae_computed": bend.loc["as computed", "mean"],
         "xfoil_runs": len(log), "xfoil_points": int(log.points_converged.sum()),
         "xfoil_converged_share": log.points_converged.sum() / log.points_asked.sum(),
         **check_wind_tunnel_0012(), **check_pressure_at_stall(), **speed}
@@ -475,7 +503,8 @@ def main():
         "stall": markdown_table(
             ["Average over 16 sections", "Computed peak", "Stall estimate"],
             [["Angle of maximum lift, error", f"{s['stall_angle_bias_computed']:.1f}°", f"{s['stall_angle_mae']:.1f}°"],
-             ["Maximum lift, error", f"{100 * (stall_check.clmax_computed / stall_check.clmax_tunnel - 1).abs().mean():.0f}%", f"{s['stall_clmax_mape']:.0f}%"]]),
+             ["Maximum lift, error", f"{s['stall_clmax_mape_computed']:.0f}%", f"{s['stall_clmax_mape']:.0f}%"],
+             ["NACA 0012, lift from 8° up to the stall, error", f"{s['near_stall_cl_mae_computed']:.3f}", f"{s['near_stall_cl_mae']:.3f}"]]),
         "speed": markdown_table(
             ["Job", "Time"],
             [["XFoil, one polar of 61 angles (median)", f"{s['xfoil_polar_s']:.2f} s"],

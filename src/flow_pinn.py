@@ -17,7 +17,7 @@ F = exp(psi + i phi) turns the near-circle into a perfect circle. The flow past 
 cylinder at any angle of attack with any circulation is a textbook formula, so once
 F is known, every angle of attack follows with no further training (see flow.py).
 Theodorsen did this with an integral equation in NACA Report 411 (1931), one airfoil
-at a time. Here a network does it for the whole NACA 4-digit family at once.
+at a time. Here a network does it for a whole NACA family at once.
 
 What the loss is
 ----------------
@@ -39,25 +39,24 @@ import math
 import torch
 from torch import nn
 
+from src.families import FOUR
+
 LOG_R_REF = math.log(0.27)   # typical near-circle radius; keeps the targets near zero
 OUTPUT_SCALE = 0.1           # u and v are of order t, so scale the raw outputs down
 WAVES = 4                    # the network sees s^k cos(k theta), s^k sin(k theta), k = 1..4
 BLEND = 4                    # the surface value fades out as s^4 away from the airfoil
 N_INPUTS = 2 * WAVES + 3
 
-# Scales that bring the shape inputs to about [-1, 1] over config.DESIGN_RANGES:
-# camber, camber x (position - 0.4), middle and half-width of the thickness range.
-SHAPE_SCALES = (0.095, 0.0304, 0.2325, 0.1775)
 
-
-def shape_inputs(m, p, t):
-    """Airfoil parameters scaled to about [-1, 1].
+def shape_inputs(m, p, t, family=FOUR):
+    """Airfoil parameters scaled to about [-1, 1] over the range the family is trained on.
 
     Camber position only matters together with camber (for m = 0 it does nothing), so
-    the network gets the product m * (p - 0.4) instead of p on its own.
+    the network gets the product m * (p - 0.4) instead of p on its own. For the 5-digit
+    family, whose camber sits further forward, the middle is 0.175 instead of 0.4.
     """
-    camber, bend, middle, half = SHAPE_SCALES
-    return torch.stack([m / camber, m * (p - 0.4) / bend, (t - middle) / half], dim=-1)
+    camber, bend, middle, half = family.scales
+    return torch.stack([m / camber, m * (p - family.middle) / bend, (t - middle) / half], dim=-1)
 
 
 class FlowPINN(nn.Module):

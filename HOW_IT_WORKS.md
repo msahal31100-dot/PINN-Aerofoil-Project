@@ -85,8 +85,8 @@ the boundary layer turns turbulent.
   test, and the test score would look far too good.
 - **Early stopping** on the validation airfoils: keep the weights from the epoch that did best on airfoils not used for training.
 
-**The flow picture for real lift.** The page draws ideal flow at a slightly smaller angle, the one at which ideal lift equals real lift.
-That brings the pressure much closer to the wind tunnel. On NACA 0012 at 10 degrees the average error in the pressure coefficient drops
+**The pressure for real lift.** The page takes the pressure on the surface from ideal flow at a slightly smaller angle, the one at which ideal lift
+equals real lift. That brings it much closer to the wind tunnel. On NACA 0012 at 10 degrees the average error in the pressure coefficient drops
 from 0.084 to 0.026. Right at maximum lift the picture stops being true: on NACA 4412 at 13.87 degrees, where air already separates near
 the trailing edge, the error is 0.21.
 
@@ -98,6 +98,23 @@ fix that, because the error is in the data. So [`src/stall.py`](src/stall.py) do
 maximum lift from 16 wind-tunnel sections, as a function of thickness. At lower Reynolds numbers, where stall comes earlier, it uses 85% of
 the angle of the computed peak, a share taken from two tests at 1.5 and 2.9 million. When a section is left out and estimated from the
 others, the result is 1 degree and 5% off on average.
+
+**A lift curve that ends there.** The computed curve would run past that stall as if nothing happened. So from 60% of the maximum lift on it is
+replaced by one that leaves it without a kink and arrives level at the stall, with x going from 0 to 1 in angle:
+
+```
+cl = clmax − (clmax − cl_start) (1 − x)ⁿ
+```
+
+n is chosen so that the slope matches at the start. The 60% was picked by comparing NACA 0012 with three wind-tunnel curves (`results/stall_bend.csv`).
+Between 8 degrees and the stall the error in lift drops from 0.045 to 0.024. Drag stays as computed up to the stall.
+
+**After the stall** nobody can say much without a wind tunnel. The page lets lift and drag go over to those of a flat plate (Hoerner, 1965), quickly for thin
+sections and slowly for thick or cambered ones. That is a rule of thumb, and the page calls it a rough guide.
+
+**Where the air lets go.** The lost lift also tells how far back the air stays on the surface. In Kirchhoff's flow with a free wake,
+lift / attached lift = ((1 + √f) / 2)², where f is that point as a share of the chord. The picture covers what lies behind it with a grey wake, because
+ideal flow is not true there. The size of the wake follows from f, its shape is a sketch.
 
 **Where the wind tunnel ends.** The measurements stop at NACA 4424. A number past it, or a thickness outside 6 to 24%, is marked as calculated by
 one rule in three places: `beyond_tests()` in [`src/naca.py`](src/naca.py) for Python, `beyond` in `docs/foil.js` for the page, and a test that
@@ -167,7 +184,7 @@ training. Wind-tunnel data. And tests such as "lift from pressure equals lift fr
 measurement here to check XFoil on a section that thick and that strongly curved. The page says so every time.
 
 **Is the stall estimate physics?** No, it is a table of measurements with a rule for lower Reynolds numbers. It is separate from the networks on
-purpose, so that it is clear which numbers are computed and which are measured.
+purpose, so that it is clear which numbers are computed and which are measured. Under Display the page can show the lift as computed, before the correction.
 
 **What would improve it most?** Better stall data. Wind-tunnel polars or RANS simulations could train a small correction on top of XFoil, the same
 way the viscous network corrects the PINN.

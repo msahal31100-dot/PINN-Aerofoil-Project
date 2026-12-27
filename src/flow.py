@@ -26,14 +26,14 @@ from functools import lru_cache
 import numpy as np
 import torch
 
-from src import config
 from src.conformal import airfoil_outline
+from src.families import FOUR
 from src.flow_pinn import FlowPINN, corrections, shape_inputs
 
 
-@lru_cache(maxsize=1)
-def load_flow_pinn(path=config.MODELS_DIR / "flow_pinn.pt"):
-    weights = torch.load(path, map_location="cpu")
+@lru_cache(maxsize=2)
+def load_flow_pinn(family=FOUR):
+    weights = torch.load(family.model_file("flow_pinn"), map_location="cpu")
     width = weights["net.0.weight"].shape[0]
     depth = sum(name.endswith("weight") for name in weights) - 1
     model = FlowPINN(width, depth).double()
@@ -42,12 +42,13 @@ def load_flow_pinn(path=config.MODELS_DIR / "flow_pinn.pt"):
 
 
 class AirfoilFlow:
-    """Potential flow around one NACA 4-digit airfoil, for any angle of attack."""
+    """Potential flow around one NACA airfoil, for any angle of attack."""
 
-    def __init__(self, m, p, t, n_per_side=100, model=None):
-        self.model = load_flow_pinn() if model is None else model
-        self.shape = shape_inputs(*(torch.tensor(float(v), dtype=torch.float64) for v in (m, p, t)))
-        outline = airfoil_outline(m, p, t, n_per_side)
+    def __init__(self, m, p, t, n_per_side=100, model=None, family=FOUR):
+        self.model = load_flow_pinn(family) if model is None else model
+        self.family = family
+        self.shape = shape_inputs(*(torch.tensor(float(v), dtype=torch.float64) for v in (m, p, t)), family)
+        outline = airfoil_outline(m, p, t, n_per_side, family)
         self.map, self.center = outline.map, outline.center[0, 0]
         self.z = outline.z[0]
         self.theta, self.log_r, self.slope = outline.theta[0], outline.log_r[0], outline.slope[0]
@@ -134,8 +135,4 @@ class AirfoilFlow:
         return velocity.real.reshape(shape), -velocity.imag.reshape(shape)
 
     def _below_camber_line(self, z):
-        x, m, p = z.real, self.m, self.p
-        inner = np.clip(x, 0, 1)
-        front = m / p**2 * (2 * p * inner - inner**2)
-        back = m / (1 - p) ** 2 * (1 - 2 * p + 2 * p * inner - inner**2)
-        return z.imag < np.where(inner < p, front, back)
+        return z.imag < self.family.camber_line(np.clip(z.real, 0, 1), self.m, self.p)[0]

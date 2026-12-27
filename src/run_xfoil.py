@@ -4,6 +4,7 @@
     python -m src.run_xfoil --workers 4  the same, four XFoil processes at a time
     python -m src.run_xfoil --fresh      start again from nothing (about 2.5 hours on one core)
     python -m src.run_xfoil --limit 5    a 2-minute trial, saved as data/trial_*.csv
+    python -m src.run_xfoil --family five    the 5-digit airfoils (about an hour on one core)
 
 Results are saved as it goes, so an interrupted run continues where it stopped.
 Points that do not converge are dropped and counted in the log, never filled in.
@@ -19,18 +20,19 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 
 from src import config
-from src.make_airfoils import PARAM_NAMES, reynolds_numbers
+from src.families import FAMILIES
+from src.make_airfoils import PARAM_NAMES, family_argument, reynolds_numbers
 from src.xfoil import viscous_polar
 
 TRIAL_RUNS = 8        # if none of the first few gives a single point, something is wrong with XFoil itself
 POINTS_PER_SWEEP = round((config.ALPHA_MAX - config.ALPHA_MIN) / config.ALPHA_STEP) + 1
 
 
-def run_one(job):
+def run_one(job, family):
     """One airfoil at one Reynolds number. Never raises: a failure becomes a log row."""
     row, reynolds = job
     start = time.perf_counter()
-    polar, finished = viscous_polar(row.camber, row.camber_pos, row.thickness, reynolds)
+    polar, finished = viscous_polar(row.camber, row.camber_pos, row.thickness, reynolds, family=family)
     polar.insert(0, "airfoil_id", row.airfoil_id)
     polar.insert(1, "reynolds", round(reynolds))
     log = {"airfoil_id": row.airfoil_id, "camber": row.camber, "camber_pos": row.camber_pos, "thickness": row.thickness,
@@ -49,14 +51,16 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--fresh", action="store_true", help="ignore and replace the saved results")
     parser.add_argument("--limit", type=int, default=None, help="only the first N airfoils, saved separately")
+    family_argument(parser)
     args = parser.parse_args()
+    family = FAMILIES[args.family]
 
-    airfoils = pd.read_csv(config.PARAMS_FILE)
+    airfoils = pd.read_csv(family.params_file)
     if args.limit:                                       # a trial must not overwrite the real data
         polars_file, log_file = config.DATA_DIR / "trial_polars.csv", config.DATA_DIR / "trial_run_log.csv"
         airfoils = airfoils.head(args.limit)
     else:
-        polars_file, log_file = config.POLARS_FILE, config.XFOIL_LOG_FILE
+        polars_file, log_file = family.polars_file, family.log_file
     jobs = [(row, re) for i, row in enumerate(airfoils.itertuples()) for re in reynolds_numbers(i)]
 
     polars, logs = [], []
@@ -76,7 +80,7 @@ def main():
 
     found = 0
     with ThreadPoolExecutor(args.workers) as pool:       # threads only wait for XFoil
-        for n, (polar, log) in enumerate(pool.map(run_one, jobs), start=1):
+        for n, (polar, log) in enumerate(pool.map(lambda job: run_one(job, family), jobs), start=1):
             polars.append(polar)
             logs.append(log)
             found += len(polar)

@@ -1,7 +1,8 @@
 """Step 3: train the flow PINN. No simulation data is used, only the physics loss.
 
-    python -m src.train_flow            full training (about 40 min on one CPU core)
-    python -m src.train_flow --quick    a 1-minute trial, saved separately
+    python -m src.train_flow                  full training (about 40 min on one CPU core)
+    python -m src.train_flow --family five    the same for the 5-digit airfoils
+    python -m src.train_flow --quick          a 1-minute trial, saved separately
 
 Two phases:
     1. Adam, the usual neural-network optimiser, with fresh random points every step.
@@ -23,33 +24,34 @@ from torch.func import functional_call, jacrev, vmap
 
 from src import config
 from src.conformal import airfoil_outline
+from src.families import FAMILIES, FOUR
 from src.flow_pinn import FlowPINN, physics_loss, physics_residuals, shape_inputs
-from src.naca import fold
+from src.make_airfoils import family_argument
 
 warnings.filterwarnings("ignore", message=".*torch.jit.script.*")
 
 
-def random_shapes(n, rng):
+def random_shapes(n, rng, family=FOUR):
     """n rows of (m, p, t): half from the core that real wings use, half from the whole range."""
     def draw(ranges, n):
         lows, highs = np.array(list(ranges.values())).T
         lows = lows - np.array([0.004, 0, 0])     # slightly negative camber, so 00xx is interior
         shapes = lows + (highs - lows) * rng.random((2 * n, 3))
-        return shapes[fold(*shapes.T) <= config.DESIGN_MAX_FOLD][:n]
-    return np.vstack([draw(config.CORE_RANGES, n // 2), draw(config.DESIGN_RANGES, n - n // 2)])
+        return shapes[family.fold(*shapes.T) <= config.DESIGN_MAX_FOLD][:n]
+    return np.vstack([draw(family.core, n // 2), draw(family.design, n - n // 2)])
 
 
 class PointSampler:
-    """Hands out random points around random airfoils of the NACA family."""
+    """Hands out random points around random airfoils of a NACA family."""
 
-    def __init__(self, n_shapes, seed, device="cpu", dtype=torch.float32):
-        m, p, t = random_shapes(n_shapes, np.random.default_rng(seed)).T
-        outline = airfoil_outline(m, p, t, n_per_side=100)
+    def __init__(self, n_shapes, seed, device="cpu", dtype=torch.float32, family=FOUR):
+        m, p, t = random_shapes(n_shapes, np.random.default_rng(seed), family).T
+        outline = airfoil_outline(m, p, t, 100, family)
 
         def tensor(a):
             return torch.as_tensor(a, dtype=dtype, device=device)
         self.theta, self.log_r, self.slope = map(tensor, (outline.theta, outline.log_r, outline.slope))
-        self.shape = shape_inputs(tensor(m), tensor(p), tensor(t))
+        self.shape = shape_inputs(tensor(m), tensor(p), tensor(t), family)
         self.generator = torch.Generator(device=device).manual_seed(seed)
 
     def draw(self, n):
@@ -80,7 +82,7 @@ def train_adam(model, sampler, steps, record):
             record("adam", step, loss.item())
 
 
-def train_levenberg_marquardt(model, sampler, exam, steps, record, n_points=config.PINN_LM_POINTS, chunk=1000):
+def train_levenberg_marquardt(model, sampler, exam, steps, record, checkpoint, n_points=config.PINN_LM_POINTS, chunk=1000):
     """Least-squares training: at each step, solve for the best change of all weights.
 
     Near the current weights w the mismatch r changes almost linearly, r(w + d) = r + J d,
@@ -137,7 +139,7 @@ def train_levenberg_marquardt(model, sampler, exam, steps, record, n_points=conf
         if step % 10 == 0 or step == steps:
             record("lm", step, loss_at(weights, exam))
             model.load_state_dict({n: v.view(s) for n, v, s in zip(names, torch.split(weights, sizes), shapes)})
-            torch.save(model.state_dict(), config.MODELS_DIR / "flow_pinn_checkpoint.pt")
+            torch.save(model.state_dict(), checkpoint)
 
 
 def main():
@@ -145,7 +147,9 @@ def main():
     parser.add_argument("--quick", action="store_true", help="tiny run to check the code")
     parser.add_argument("--adam", type=int, default=config.PINN_ADAM_STEPS)
     parser.add_argument("--lm", type=int, default=config.PINN_LM_STEPS)
+    family_argument(parser)
     args = parser.parse_args()
+    family = FAMILIES[args.family]
     points = config.PINN_LM_POINTS
     if args.quick:
         args.adam, args.lm, points = 300, 5, (4000, 4000)
@@ -162,14 +166,14 @@ def main():
         log.append({"phase": phase, "step": step, "loss": loss, "seconds": round(time.perf_counter() - start, 1)})
         print(f"{phase:4s} {step:5d}  loss {loss:.3e}  {log[-1]['seconds']:.0f} s", flush=True)
 
-    train_adam(model, PointSampler(config.PINN_N_SHAPES, config.RANDOM_SEED, device), args.adam, record)
+    train_adam(model, PointSampler(config.PINN_N_SHAPES, config.RANDOM_SEED, device, family=family), args.adam, record)
     model.double()                          # least squares needs the extra digits
-    sampler, unseen = (PointSampler(config.PINN_N_SHAPES, config.RANDOM_SEED + k, device, torch.float64) for k in (1, 2))
-    train_levenberg_marquardt(model, sampler, unseen.draw(40000), args.lm, record, points)
+    sampler, unseen = (PointSampler(config.PINN_N_SHAPES, config.RANDOM_SEED + k, device, torch.float64, family) for k in (1, 2))
+    train_levenberg_marquardt(model, sampler, unseen.draw(40000), args.lm, record, family.model_file("flow_pinn_checkpoint"), points)
 
     name = "flow_pinn_quick" if args.quick else "flow_pinn"
-    torch.save({k: v.cpu() for k, v in model.state_dict().items()}, config.MODELS_DIR / f"{name}.pt")
-    pd.DataFrame(log).to_csv(config.RESULTS_DIR / f"{name}_training.csv", index=False, float_format="%.4e")
+    torch.save({k: v.cpu() for k, v in model.state_dict().items()}, family.model_file(name))
+    pd.DataFrame(log).to_csv(family.result_file(f"{name}_training"), index=False, float_format="%.4e")
 
 
 if __name__ == "__main__":

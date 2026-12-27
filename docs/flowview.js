@@ -2,10 +2,12 @@
  * pressure or speed. It is drawn once per change and then stands still.
  *
  *   const view = new FlowView(host);
- *   view.draw(flow, { angle, tilt, colour: 'pressure' | 'speed' | 'none', lines, arrows, fade, line })
+ *   view.draw(flow, { angle, tilt, colour: 'pressure' | 'speed' | 'none', lines, arrows, fade, wake, line })
  *
  * angle  the angle the ideal flow is worked out for,  tilt  the angle the airfoil is drawn at.
- * They differ a little, because friction makes a real airfoil lift like an ideal one at a smaller angle.
+ * wake   { from, upper }: the air stays on the surface up to this share of the chord, on the upper or lower side.
+ *        Behind that point ideal flow is not true, so a calm grey wake covers it. Its size is worked out from the
+ *        lost lift, its shape is a sketch.
  *
  * Everything is stored in axes fixed to the airfoil and turned while drawing. The network has to
  * run again only when the shape changes, never when the angle does.
@@ -69,6 +71,8 @@
       if (o.colour !== 'none') this.paintColour(g, W, H, size);
       if (o.lines) this.paintStreamlines(g, at, Math.hypot(W, H) / 2 / size + 0.3);
 
+      if (o.wake && o.wake.from < 0.97) this.paintWake(g, at, W, size, o.wake);
+
       const { x, y } = flow.outline;
       g.beginPath();
       for (let i = 0; i < x.length; i++) g[i ? 'lineTo' : 'moveTo'](...at(x[i], y[i]));
@@ -87,6 +91,41 @@
         g.moveTo(...at(p[i], p[i + 1])); g.lineTo(...at(p[i + 2], p[i + 3]));
       }
       g.strokeStyle = this.css.stream; g.lineWidth = 1; g.stroke();
+    }
+
+    /** The air that has broken away: from the point where it leaves the surface, past the tail, to the edge of the picture. */
+    paintWake(g, at, W, size, { from, upper }) {
+      const { x, y } = this.flow.outline, half = (x.length - 1) / 2, side = upper ? -1 : 1, { css } = this;
+      const index = k => upper ? half - k : half + k;                  // k counts from the nose along that side
+      let start = 1;
+      while (start < half - 1 && x[index(start)] < from) start++;
+      const [sx, sy] = at(x[index(start)], y[index(start)]), [px, py] = at(x[index(start - 1)], y[index(start - 1)]), [tx, ty] = at(x[0], y[0]);
+      const steep = Math.max(-1.2, Math.min(1.2, (sy - py) / Math.max(1e-6, sx - px)));     // the surface there. The air leaves along it
+      const reach = Math.max(size * 0.5, tx - sx + size * 0.3), open = side * size * 0.05 * (1 - from);
+      const edge = () => {
+        g.moveTo(sx, sy);
+        g.bezierCurveTo(sx + 0.3 * reach, sy + 0.3 * reach * steep, sx + 0.55 * reach, sy + open + 0.1 * reach * steep, Math.max(W, sx + reach), sy + 0.12 * reach * steep + open);
+      };
+      g.beginPath(); edge();
+      g.lineTo(Math.max(W, sx + reach), ty - 0.4 * open);
+      g.quadraticCurveTo(tx + 0.3 * size, ty, tx, ty);
+      for (let k = half; k >= start; k--) g.lineTo(...at(x[index(k)], y[index(k)]));
+      g.closePath();
+      g.fillStyle = css.panel; g.fill();
+      g.globalAlpha = 0.55; g.fillStyle = css.body; g.fill(); g.globalAlpha = 1;
+
+      // A few slow eddies, larger further back.
+      g.save(); g.clip(); g.strokeStyle = css.stream; g.lineWidth = 1.2; g.globalAlpha = 0.75;
+      const thick = Math.abs(ty - sy);
+      for (let i = 0; i < 6; i++) {
+        const cx = sx + (tx - sx) * 0.55 + i * 0.3 * size, along = Math.min(1, (cx - sx) / Math.max(1, tx - sx));
+        const r = Math.min(0.09 * size, 0.2 * thick * along + 0.012 * size), cy = sy + (ty - sy) * (i % 2 ? 0.34 : 0.68) * along, turn = i % 2 ? 1 : -1;
+        g.beginPath();
+        for (let a = 0; a < 9; a += 0.35) { const q = r * (1 - a / 11); g.lineTo(cx + q * Math.cos(turn * a + i), cy + 0.7 * q * Math.sin(turn * a + i)); }
+        g.stroke();
+      }
+      g.restore();
+      g.beginPath(); edge(); g.strokeStyle = css.stream; g.lineWidth = 1.2; g.stroke();
     }
 
     /** Pressure or speed as a soft colour: worked out for a coarse grid of cells and smoothed by stretching it. */

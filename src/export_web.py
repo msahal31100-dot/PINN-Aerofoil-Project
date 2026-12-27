@@ -14,19 +14,19 @@ import pandas as pd
 import torch
 
 from src import config
-from src.flow_pinn import SHAPE_SCALES
-from src.stall import ANGLE_MARGIN, LIFT_MARGIN, PEAK_SHARE, load_calibration
+from src.families import FOUR
+from src.stall import ANGLE_MARGIN, BEND_FROM, PEAK_SHARE, load_calibration
 
 
-def pack(path):
+def pack(name, family=FOUR):
     """Layer sizes, all weights as base64 text (32-bit numbers), and how the shape is scaled before it goes in."""
-    weights = torch.load(path, map_location="cpu")
+    weights = torch.load(family.model_file(name), map_location="cpu")
     layers = sorted({int(name.split(".")[1]) for name in weights})
     W = [weights[f"net.{i}.weight"].numpy() for i in layers]
     b = [weights[f"net.{i}.bias"].numpy() for i in layers]
     numbers = np.concatenate([part.ravel() for pair in zip(W, b) for part in pair]).astype("<f4")
     return {"sizes": [W[0].shape[1]] + [w.shape[0] for w in W],
-            "shape": list(SHAPE_SCALES), "weights": base64.b64encode(numbers.tobytes()).decode()}
+            "shape": list(family.scales), "middle": family.middle, "weights": base64.b64encode(numbers.tobytes()).decode()}
 
 
 def number_range():
@@ -34,7 +34,7 @@ def number_range():
     offered = {name: [round(scale * v) for v in config.UI_RANGES[key]]
                for name, key, scale in [("camber", "camber", 100), ("position", "camber_pos", 10), ("thickness", "thickness", 100)]}
     offered["fold"] = config.UI_MAX_FOLD
-    tested = {"last": int(config.LAST_TESTED), "thickness": [round(100 * t) for t in config.TESTED_THICKNESS]}
+    tested = {"last": int(config.LAST_TESTED), "series": config.TESTED_FIVE, "thickness": [round(100 * t) for t in config.TESTED_THICKNESS]}
     return offered, tested
 
 
@@ -57,35 +57,37 @@ def stall_table():
     """What src/stall.py needs, for the page to make the same estimate."""
     table = load_calibration()
     return {"thickness": table.thickness.tolist(), "angle": table.angle.round(2).tolist(), "keep": table.keep.round(4).tolist(),
-            "peakShare": PEAK_SHARE, "angleMargin": ANGLE_MARGIN, "liftMargin": LIFT_MARGIN}
+            "peakShare": PEAK_SHARE, "angleMargin": ANGLE_MARGIN, "bendFrom": BEND_FROM}
 
 
 def accuracy_section():
     """The words and numbers of the section "How close is it to a real wind tunnel?"."""
     s = json.loads((config.RESULTS_DIR / "summary.json").read_text())
     offered, _ = number_range()
-    family = pd.read_csv(config.RESULTS_DIR / "wind_tunnel_family.csv", dtype={"naca": str})
+    stall = pd.read_csv(config.RESULTS_DIR / "stall_check.csv", dtype={"naca": str})
     return {
         "intro": "Wind tunnels measured this family of airfoils from the 1930s on, and the results are public. "
                  "The networks were never trained on them, so they are a fair test.",
         "pressureCaption": "NACA 0012 at 10 degrees, top surface. Circles: Gregory and O'Reilly, 1970. Line: this page.",
-        "clmaxCaption": f"One circle per NACA section at Reynolds number 9 million. The computed peak is {s['family_clmax_bias']:.0f}% too high on "
-                        "average, like XFoil, which the network learned from. So the page reads stall from the measurements instead. On "
-                        f"sections it was not given, that is off by {s['stall_angle_mae']:.0f}° and {s['stall_clmax_mape']:.0f}%.",
+        "clmaxCaption": f"One pair per NACA section. The computed peak (grey) is {s['stall_clmax_mape_computed']:.0f}% too high on average, like XFoil's, "
+                        "which the network learned from. So the page bends every lift curve to a stall read from the measurements (blue). For "
+                        f"each section it was read from the 15 others, and it is off by {s['stall_clmax_mape']:.0f}% and {s['stall_angle_mae']:.0f}°.",
         "beyond": f"The wind-tunnel data used here stops at NACA {config.LAST_TESTED}. Past that, nothing on this page has been checked against a "
                   f"measurement. The numbers are calculated: the networks learned from XFoil runs up to {offered['camber'][1]}% camber and "
                   f"{offered['thickness'][1]}% thickness. On {s['beyond_airfoils']:.0f} such sections kept out of training they are {s['beyond_cl_mae']:.3f} "
                   f"off in lift coefficient and {s['beyond_cd_mape']:.1f}% in drag, against XFoil. XFoil itself is less dependable there, because "
                   "the air leaves thick and strongly curved sections early. Use these numbers to compare ideas, not to size a wing.",
-        "clmax": [[r.naca, round(r.clmax_tunnel, 2), round(r.clmax_net, 2)] for r in family.itertuples()],
+        "clmax": [[r.naca, round(r.clmax_tunnel, 2), round(r.clmax_computed, 2), round(r.clmax_estimate, 2)] for r in stall.itertuples()],
         "facts": [
             [f"{s['family_alpha0_mae']:.1f}°", "average error in the angle where lift is zero, against the wind tunnel, 15 sections"],
             [f"{s['family_slope_mape']:.0f}%", "average error in how fast lift grows with angle, against the wind tunnel, 15 sections"],
+            [f"{s['near_stall_cl_mae']:.3f}", f"average error in lift coefficient on the way to the stall, NACA 0012 in three wind tunnels. Before the correction it was {s['near_stall_cl_mae_computed']:.3f}"],
             [f"{s['test_cl_mae']:.3f}", f"average error in lift coefficient against XFoil, on {s['test_airfoils']:.0f} sections up to {config.LAST_TESTED} kept out of training. In drag it is {s['test_cd_mape']:.1f}%"],
             [f"{s['flow_cl_mean_error']:.4f}", "average error of the flow network in ideal lift coefficient against the exact solution, on 100 airfoils it never saw"],
         ],
         "limits": [
-            "Stall. Close to it the lift reads high. The picture always shows air that follows the surface, so past stall the page greys it out and the numbers are only a rough guide.",
+            "After the stall. Up to there the lift curve is corrected with wind-tunnel data. Past it the numbers go over to those of a flat plate, which is only a rough guide.",
+            "Air that has broken away. The point where it leaves the surface is worked out from the lost lift. The grey wake behind it is a sketch.",
             "High speed. Compressibility is left out, so keep below about 100 m/s (Mach 0.3).",
             "Whole wings. This is a 2D section. A real wing loses some lift and gains drag at its tips.",
             "Rough or dirty surfaces. The numbers are for a smooth, clean surface in calm air. Bugs, rivets and rain add drag and bring stall forward.",
@@ -97,7 +99,7 @@ def accuracy_section():
 
 def main():
     offered, tested = number_range()
-    model = {"range": offered, "tested": tested, "flow": pack(config.MODELS_DIR / "flow_pinn.pt"), "viscous": pack(config.MODELS_DIR / "viscous_net.pt"),
+    model = {"range": offered, "tested": tested, "flow": pack("flow_pinn"), "viscous": pack("viscous_net"),
              "windTunnel": wind_tunnel_points(), "stall": stall_table(), "trust": accuracy_section()}
     path = config.WEB_DIR / "model.js"
     path.write_text("/* Written by `python -m src.export_web`. Do not edit by hand. */\n"

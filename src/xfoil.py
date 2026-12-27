@@ -19,7 +19,8 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.naca import naca4_coordinates, write_dat
+from src.families import FOUR
+from src.naca import coordinates, write_dat
 
 POLAR_COLUMNS = ["alpha", "cl", "cd", "cd_pressure", "cm", "xtr_top", "xtr_bottom"]
 
@@ -69,7 +70,7 @@ def setup_commands():
 
 
 def viscous_polar(m, p, t, reynolds, alpha_min=config.ALPHA_MIN, alpha_max=config.ALPHA_MAX,
-                  step=config.ALPHA_STEP):
+                  step=config.ALPHA_STEP, family=FOUR):
     """Lift, drag and moment against angle of attack for one airfoil at one Re.
 
     The sweep starts at 0 deg and walks outwards in each direction, because XFoil uses
@@ -83,7 +84,7 @@ def viscous_polar(m, p, t, reynolds, alpha_min=config.ALPHA_MIN, alpha_max=confi
     sweeps, finished = [], True
     for start, stop, sign in ((0, alpha_max, 1), (-step, alpha_min, -1)):
         with work_folder() as folder:
-            write_dat(Path(folder) / "airfoil.dat", naca4_coordinates(m, p, t, sharp_te=False), "AF")
+            write_dat(Path(folder) / "airfoil.dat", coordinates(m, p, t, sharp_te=False, family=family), "AF")
             commands = setup_commands() + [
                 f"VISC {reynolds:.0f}", f"MACH {config.MACH}", "VPAR", f"N {config.NCRIT}", "",
                 "ITER 100", "PACC", "polar.txt", "", f"ASEQ {start} {stop} {sign * step}",
@@ -93,7 +94,7 @@ def viscous_polar(m, p, t, reynolds, alpha_min=config.ALPHA_MIN, alpha_max=confi
     return pd.concat(sweeps).sort_values("alpha", ignore_index=True), finished
 
 
-def inviscid_solution(m, p, t, alphas, sharp_te=True):
+def inviscid_solution(m, p, t, alphas, sharp_te=True, family=FOUR):
     """XFoil without a boundary layer: the independent reference for the flow PINN.
 
     Returns a table of lift and moment, and the surface pressure at each angle.
@@ -101,7 +102,7 @@ def inviscid_solution(m, p, t, alphas, sharp_te=True):
     alphas = np.atleast_1d(alphas)
     with work_folder() as folder:
         write_dat(Path(folder) / "airfoil.dat",
-                  naca4_coordinates(m, p, t, n_points=160, sharp_te=sharp_te), "AF")
+                  coordinates(m, p, t, n_points=160, sharp_te=sharp_te, family=family), "AF")
         commands = setup_commands() + ["PACC", "polar.txt", ""]
         for i, alpha in enumerate(alphas):
             commands += [f"ALFA {alpha}", f"CPWR cp{i}.txt"]
@@ -114,7 +115,7 @@ def inviscid_solution(m, p, t, alphas, sharp_te=True):
 def viscous_pressure(m, p, t, reynolds, alphas):
     """Surface pressure at each angle with the boundary layer switched on."""
     with work_folder() as folder:
-        write_dat(Path(folder) / "airfoil.dat", naca4_coordinates(m, p, t, sharp_te=False), "AF")
+        write_dat(Path(folder) / "airfoil.dat", coordinates(m, p, t, sharp_te=False), "AF")
         commands = setup_commands() + [f"VISC {reynolds:.0f}", "ITER 200"]
         for i, alpha in enumerate(alphas):
             commands += [f"ASEQ 0 {alpha} 1" if alpha > 0 else f"ALFA {alpha}",

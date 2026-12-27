@@ -12,7 +12,7 @@ import pytest
 from src import config
 from src.naca import beyond_tests, parse_naca
 from src.predict import Airfoil
-from src.stall import estimate_stall
+from src.stall import RealSection, estimate_stall
 
 CASES = [("0012", 0, 3e6), ("2412", 4, 3e6), ("4415", 10, 1e6), ("6409", -3, 3e5), ("2424", 14, 9e6), ("1610", 7, 5e5), ("0006", 3, 5e5),
          ("7430", 6, 3e6), ("9740", 2, 6e6), ("0040", -5, 1e6), ("9306", 1, 2e5)]
@@ -25,12 +25,13 @@ require('%(docs)s/model.js');
 const E = require('%(docs)s/engine.js'), M = window.AIRFOIL_MODEL;
 const flowNet = new E.Network(M.flow), viscousNet = new E.Network(M.viscous);
 const out = JSON.parse(process.argv[2]).map(([m, p, t, alpha, re]) => {
-  const flow = new E.AirfoilFlow(flowNet, m, p, t);
+  const shape = E.makeShape(m, p, t), flow = new E.AirfoilFlow(flowNet, shape);
   flow.buildField(38, 144);
-  const real = E.viscous(viscousNet, m, p, t, alpha, re, flow.lift(alpha));
+  const computed = E.viscous(viscousNet, shape, alpha, re, flow.lift(alpha));
   const stream = flow.freeStream(alpha), sweep = [];
-  for (let a = -10; a <= 20; a += 0.5) sweep.push({alpha: a, ...E.viscous(viscousNet, m, p, t, a, re, flow.lift(a))});
-  return {ideal: flow.lift(alpha), ...real, stall: [1, -1].map(way => E.stall(sweep, t, M.stall, way)), cp: [...flow.surfacePressure(alpha).cp],
+  for (let a = -10; a <= 20; a += 0.5) sweep.push({alpha: a, ...E.viscous(viscousNet, shape, a, re, flow.lift(a))});
+  const stalls = [1, -1].map(way => E.stall(sweep, t, M.stall, way)), curve = new E.RealCurve(sweep, stalls, shape, M.stall.bendFrom);
+  return {ideal: flow.lift(alpha), ...computed, stall: stalls, real: sweep.map(r => curve.at(r.alpha, r)), cp: [...flow.surfacePressure(alpha).cp],
           velocity: [[-0.5, 0.1], [0.3, 0.3], [0.7, -0.25], [1.5, 0.05]].map(q => flow.velocityAt(...q, stream))};
 });
 console.log(JSON.stringify(out));
@@ -59,6 +60,11 @@ def test_page_and_python_give_the_same_answers(tmp_path):
             assert (stall["alpha"] is None) == bool(np.isnan(expected["alpha"])), naca
             if stall["alpha"] is not None:
                 assert [stall["alpha"], stall["cl"]] == pytest.approx([expected["alpha"], expected["cl"]], abs=0.02), naca
+        angles = np.arange(-10, 20.25, 0.5)
+        section = RealSection(airfoil, re).at(angles)
+        np.testing.assert_allclose([r["cl"] for r in web["real"]], section["cl"], atol=5e-3, err_msg=naca)
+        np.testing.assert_allclose([r["cd"] for r in web["real"]], section["cd"], rtol=2e-2, err_msg=naca)
+        assert [r["stalled"] for r in web["real"]] == list(section["stalled"]), naca
         np.testing.assert_allclose(web["cp"], airfoil.flow.surface_pressure(alpha)[1], atol=1e-4)
         points = np.array([[-0.5, 0.1], [0.3, 0.3], [0.7, -0.25], [1.5, 0.05]])
         np.testing.assert_allclose(web["velocity"], np.column_stack(airfoil.flow.velocity(*points.T, alpha)), atol=2e-3)

@@ -1,9 +1,10 @@
-"""Ask the trained networks about any NACA 4-digit airfoil.
+"""Ask the trained networks about any NACA 4- or 5-digit airfoil.
 
     python -m src.predict 2412                              at 4 degrees, Re = 3 million
     python -m src.predict 4415 --alpha 8 --re 1e6
     python -m src.predict 2412 --alpha 4 --plot flow.png    also save a picture of the flow
     python -m src.predict 2412 --sweep                      table from -8 to 18 degrees
+    python -m src.predict 23012                             a 5-digit section
     python -m src.predict 7430                              past 4424: works, with a warning
 
 From Python:
@@ -19,19 +20,21 @@ import pandas as pd
 import torch
 
 from src import config
+from src.families import FIVE, FOUR
 from src.flow import AirfoilFlow
-from src.naca import beyond_tests, fold, naca_label, parse_naca
+from src.naca import beyond_tests, family_of, naca_label, parse_naca
 from src.viscous_net import ViscousNet
 
-NOT_TESTED = ("calculated / extrapolated numbers, not actual test data. "
-              f"The wind-tunnel data here ends at NACA {config.LAST_TESTED}.")
+NOT_TESTED = "calculated / extrapolated numbers, not actual test data. "
+TESTS_END = {FOUR: f"The wind-tunnel data here ends at NACA {config.LAST_TESTED}.",
+             FIVE: f"Of the 5-digit sections, the wind-tunnel data here covers NACA {config.TESTED_FIVE}06 to {config.TESTED_FIVE}24."}
 
 
-def load_viscous_net(path=config.MODELS_DIR / "viscous_net.pt"):
-    weights = torch.load(path, map_location="cpu")
+def load_viscous_net(family=FOUR):
+    weights = torch.load(family.model_file("viscous_net"), map_location="cpu")
     width = weights["net.0.weight"].shape[0]
     depth = sum(name.endswith("weight") for name in weights) - 1
-    model = ViscousNet(width, depth)
+    model = ViscousNet(width, depth, family=family)
     model.load_state_dict(weights)
     return model.eval()
 
@@ -39,23 +42,24 @@ def load_viscous_net(path=config.MODELS_DIR / "viscous_net.pt"):
 class Airfoil:
     """Both networks behind one simple interface."""
 
-    def __init__(self, naca=None, *, camber=None, camber_pos=0.4, thickness=None):
-        """Give a NACA number, or the three values themselves (fractions of chord)."""
+    def __init__(self, naca=None, *, camber=None, camber_pos=0.4, thickness=None, family=FOUR):
+        """Give a NACA number, or the three values themselves (fractions of chord) and the family."""
         self.m, self.p, self.t = parse_naca(naca) if naca else (camber, camber_pos, thickness)
-        self.name = f"NACA {naca}".replace("NACA NACA", "NACA") if naca else naca_label(self.m, self.p, self.t)
+        self.family = family_of(naca) if naca else family
+        self.name = f"NACA {naca}".replace("NACA NACA", "NACA") if naca else naca_label(self.m, self.p, self.t, family)
         self.warnings = self._check_range()
-        self.flow = AirfoilFlow(self.m, self.p, self.t)
-        self.viscous = load_viscous_net()
+        self.flow = AirfoilFlow(self.m, self.p, self.t, family=self.family)
+        self.viscous = load_viscous_net(self.family)
 
     def _check_range(self):
         """What a user has to know before trusting the numbers, as sentences."""
         values = {"camber": self.m, "camber_pos": self.p, "thickness": self.t}
         outside = [f"{name} = {values[name]:g} is outside the trained range {low:g} to {high:g}"
-                   for name, (low, high) in config.DESIGN_RANGES.items()
+                   for name, (low, high) in self.family.design.items()
                    if not low <= values[name] <= high]
-        if fold(self.m, self.p, self.t) > config.DESIGN_MAX_FOLD:
+        if self.family.fold(self.m, self.p, self.t) > config.DESIGN_MAX_FOLD:
             outside.append("the lower surface folds or nearly folds near the nose, which neither network has seen")
-        return ([NOT_TESTED] if beyond_tests(self.m, self.p, self.t) else []) + outside
+        return ([NOT_TESTED + TESTS_END[self.family]] if beyond_tests(self.m, self.p, self.t, self.family) else []) + outside
 
     def solve(self, alpha, reynolds):
         """Lift, drag, moment and transition at one angle (degrees) or an array of angles.
@@ -117,7 +121,7 @@ def plot_flow(airfoil, alpha, reynolds, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("naca", help="NACA 4-digit number, e.g. 2412")
+    parser.add_argument("naca", help="NACA number, e.g. 2412 or 23012")
     parser.add_argument("--alpha", type=float, default=4.0, help="angle of attack in degrees")
     parser.add_argument("--re", type=float, default=3e6, help="Reynolds number, e.g. 1e6")
     parser.add_argument("--sweep", action="store_true", help="print a table over all angles")
@@ -147,7 +151,7 @@ def main():
         from src.stall import estimate_stall
         stall = estimate_stall(airfoil, args.re)
         if not np.isnan(stall["alpha"]):
-            print(f"  real sections like this {'might ' if NOT_TESTED in airfoil.warnings else ''}stall near "
+            print(f"  real sections like this {'might ' if any(NOT_TESTED in w for w in airfoil.warnings) else ''}stall near "
                   f"{stall['alpha']:.0f} degrees, at a lift of about {stall['cl']:.1f}")
         if not stall["first"] <= args.alpha <= stall["last"]:
             print("  XFoil finds no steady flow at this angle, so these numbers are a guess.")
