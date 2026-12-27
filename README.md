@@ -1,8 +1,8 @@
 # NACA airfoil lab
 
-A physics-informed neural network (PINN) that knows the 2D flow around a whole family of airfoils, the NACA
-4-digit sections from 0006 to 9740, and a web page to use it with, laid out like XFLR5: type a number like 2412,
-compare it with others, and see polars, pressure and flow follow the sliders.
+A physics-informed neural network (PINN) that knows the 2D flow around whole families of airfoils, the NACA
+4-digit sections from 0006 to 9740 and the 5-digit ones like 23012, and a web page to use it with, laid out like XFLR5: type a
+number like 2412, compare it with others, see polars, pressure and flow follow the sliders, and fly it.
 
 ![The web page](figures/08_web_page.png)
 
@@ -18,8 +18,10 @@ download this repository and open `docs/index.html`. Nothing to install. It open
 - **Simulate** flies that aircraft through a stall, an engine failure, a gust or a scenario you make up, or rocks the section in a wind tunnel.
   Scenarios can be saved, and shared as a link.
 - **Accuracy** says how close all this is to a wind tunnel, and where it is not.
-- **Export** saves the outline and the polar for XFLR5, points for CAD, a table, and the picture.
+- **Export** saves a one-page PDF datasheet, the outline and the polar for XFLR5, points for CAD, tables, and the picture.
 - **?** is a tour of about a minute. It also greets everyone who opens the page for the first time.
+
+![A Cessna 172 in the stall](figures/10_simulation.png)
 
 ## What is inside
 
@@ -27,6 +29,7 @@ download this repository and open `docs/index.html`. Nothing to install. It open
 | --- | --- | --- |
 | **Flow PINN** (3,618 weights) | Ideal flow around any NACA 4-digit airfoil at any angle: velocity, pressure, lift | Physics only. No simulation data at all |
 | **Viscous network** | Adds friction: real lift, drag, moment, transition and stall, from Re = 0.2 to 10 million | XFoil runs of 341 airfoils at 8 Reynolds numbers each |
+| **The same pair again** | For NACA 5-digit airfoils, whose camber line is another curve | Physics, and XFoil runs of 182 airfoils |
 | **Validation** | Exact potential flow, XFoil on airfoils kept out of training, and NACA and NASA wind-tunnel data | Published measurements. The networks never saw them |
 | **Web page** (`docs/`) | Runs both networks in the browser, with no server behind it | |
 
@@ -34,7 +37,7 @@ download this repository and open `docs/index.html`. Nothing to install. It open
 
 ## Beyond NACA 4424
 
-The wind-tunnel data in this project ends at NACA 4424. Numbers past it work too, up to 9740, but nothing here has checked them
+The wind-tunnel data in this project ends at NACA 4424, and of the 5-digit sections it covers 23012 to 23024. Other numbers work too, up to 9740 and 45030, but nothing here has checked them
 against a measurement. So they always carry a warning, **calculated / extrapolated numbers, not actual test data**: on the page,
 in the polars, tables and pictures it exports, and from `python -m src.predict 7430`. Their curves are dashed, and the sliders are amber from the
 point where the data ends.
@@ -75,7 +78,7 @@ point, so the 51 test airfoils are completely new to the network.
 <!-- /models -->
 
 Starting from the PINN's lift helps the viscous network a little, and only with enough training airfoils
-([experiment](HOW_IT_WORKS.md#10-questions-worth-being-ready-for)). What the PINN mainly adds is the flow and the pressure.
+([experiment](HOW_IT_WORKS.md#11-questions-worth-being-ready-for)). What the PINN mainly adds is the flow and the pressure.
 
 The same network, split at NACA 4424 and by distance from stall, where XFoil itself becomes unsure:
 
@@ -131,6 +134,25 @@ Surface pressure is where the flow PINN shows its worth. Compare the line with t
 
 Sources are in [`data/wind_tunnel/SOURCES.md`](data/wind_tunnel/SOURCES.md).
 
+### NACA 5-digit
+
+The second pair of networks, checked in the same way (`python -m src.validate_five`):
+
+<!-- five -->
+| NACA 5-digit | Error | XFoil itself |
+| --- | ---: | ---: |
+| Ideal lift against the exact solution, 100 airfoils | 0.0010 | – |
+| Lift coefficient against XFoil, 27 airfoils kept out of training | 0.0064 | – |
+| Drag against XFoil, the same airfoils | 1.7% | – |
+| Zero-lift angle against the wind tunnel, 23012 to 23024 | 0.17° | 0.18° |
+| Lift slope against the wind tunnel | 9.9% | 9.8% |
+| Maximum lift as computed, against the wind tunnel | 15% | 16% |
+| Maximum lift from the stall estimate, each section from the other four | 2% | – |
+| Stall angle from the estimate | 0.9° | – |
+<!-- /five -->
+
+![NACA 23012 to 23024](figures/09_five_digit.png)
+
 ### The wing and the simulation
 
 From `python -m src.check_flight`. Three Cessnas have a NACA 2412 wing and a handbook with a stall speed (flaps up, full weight):
@@ -154,8 +176,8 @@ From `python -m src.check_flight`. Three Cessnas have a NACA 2412 wing and a han
 | Job | Time |
 | --- | ---: |
 | XFoil, one polar of 61 angles (median) | 2.35 s |
-| Networks, the same polar | 1.0 ms |
-| Networks, first polar of a new airfoil | 5 ms |
+| Networks, the same polar | 0.8 ms |
+| Networks, first polar of a new airfoil | 4 ms |
 | Potential flow only: PINN | 3 ms |
 | Potential flow only: classical solution | 8 ms |
 <!-- /speed -->
@@ -184,7 +206,7 @@ From `python -m src.check_flight`. Three Cessnas have a NACA 2412 wing and a han
 - **Wings are straight.** No sweep, flaps, fuselage or propeller wash. The aircraft climbs, dives and pitches, but it never rolls or spins, and a real stall is rougher.
 - **Smooth surfaces.** XFoil was run with natural transition (Ncrit = 9). Dirt, rivets and rain add drag.
 - **Inside the trained range only:** camber 0 to 9%, camber position 20 to 70%, thickness 6 to 40%,
-  Re 0.2 to 10 million, -8 to 18 degrees. Thick sections with much camber at 20% are left out, 9227 for example: their lower
+  Re 0.2 to 10 million, -8 to 18 degrees. With five digits: 1 to 4, 2 to 5, then a 0, thickness 6 to 30%. Thick sections with much camber far forward are left out, 9227 for example: their lower
   surface almost folds near the nose.
 
 ## Run it
@@ -217,6 +239,8 @@ The trained networks are in `models/`, so this is only needed after changing som
 | 6. Update the web page | `python -m src.export_web` | seconds |
 | 7. Check the wing and the flight (needs [Node.js](https://nodejs.org)), then step 6 again | `python -m src.check_flight` | seconds |
 | 8. Pack the page for the website (needs Node.js) | `python -m src.build_page` | seconds |
+
+Steps 1 to 4 train the 4-digit networks. Add `--family five` for the other pair, and check it with `python -m src.validate_five` in step 5.
 
 Step 2 only runs what is not saved in `data/` yet, so after changing the airfoils it fills in the new ones (`--fresh` starts from
 nothing). To try a step without touching the trained networks, add `--limit 5` to step 2 or `--quick` to step 3 or 4. No XFoil
@@ -259,6 +283,8 @@ Commit and push the portfolio, and a minute later the new page is live.
 | what can happen in a scenario, and the graphs to choose from | `KINDS` and `CHANNELS` in `docs/simulate.js` |
 | colours and layout | the variables at the top of `docs/style.css` |
 | graphs, flow picture, export formats | `docs/graph.js`, `docs/flowview.js`, `docs/files.js` |
+| the PDF datasheet | `docs/datasheet.js` |
+| what makes a family of airfoils | `src/families.py`, and `makeShape()` in `docs/engine.js` |
 | the greeting and the tour | `GREETING` and `STEPS` at the top of `docs/tour.js` |
 
 After training again, run steps 5 to 8, then `python -m pytest`. One test runs the page's JavaScript next to the
@@ -280,6 +306,7 @@ notebooks/   training on Google Colab
 ## References
 
 - T. Theodorsen, *Theory of Wing Sections of Arbitrary Shape*, NACA Report 411, 1931
+- E. N. Jacobs, R. M. Pinkerton, *Tests in the Variable-Density Wind Tunnel of Related Airfoils Having the Maximum Camber Unusually Far Forward*, NACA Report 537, 1935, for the 5-digit family
 - I. H. Abbott, A. E. von Doenhoff, L. S. Stivers, *Summary of Airfoil Data*, NACA Report 824, 1945
 - L. Prandtl, *Tragflügeltheorie*, 1918, for the lifting line, and F. W. Lanchester, *Aerodonetics*, 1908, for the phugoid
 - K. G. Pratt, *A Revised Formula for the Calculation of Gust Loads*, NACA TN 2964, 1953

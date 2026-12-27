@@ -26,9 +26,9 @@
       get: a => a.straight * a.root + (1 - a.straight) * (a.root + a.tip) / 2,
       set: (a, v) => { const scale = v / NUMBERS.mean.get(a); a.root *= scale; a.tip *= scale; },
     },
-    straight: { label: 'Straight part', unit: '%', low: 0, high: 95, show: plain(0), get: a => 100 * a.straight, set: (a, v) => { a.straight = v / 100; }, title: 'Share of the half span over which the chord stays the same, before the wing tapers' },
-    washout: { label: 'Washout', unit: '°', low: -5, high: 10, show: plain(1), title: 'How far the wing tip is turned nose down' },
-    rest: { label: 'Drag of the rest', unit: 'm²', low: 0, high: 50, show: plain(3), title: 'Drag area of the fuselage, tail and wheels: drag divided by dynamic pressure. A light aircraft has 0.3 to 0.6 m²' },
+    straight: { label: 'Straight part', unit: '%', low: 0, high: 95, show: plain(0), get: a => 100 * a.straight, set: (a, v) => { a.straight = v / 100; } },
+    washout: { label: 'Washout', unit: '°', low: -5, high: 10, show: plain(1) },
+    rest: { label: 'Drag of the rest', unit: 'm²', low: 0, high: 50, show: plain(3) },
   };
 
   class Hangar {
@@ -45,9 +45,9 @@
 
     fields(host, names) {
       for (const name of names) {
-        const { label, unit, low, high, show, title, get = a => a[name], set = (a, v) => { a[name] = v; } } = NUMBERS[name];
+        const { label, unit, low, high, show, get = a => a[name], set = (a, v) => { a[name] = v; } } = NUMBERS[name];
         const input = node('input', { type: 'text', inputmode: 'decimal' });
-        host.append(node('label', { title }, `${label} `, node('span', {}, input, unit)));
+        host.append(node('label', {}, `${label} `, node('span', {}, input, unit)));
         this.updates.push(numberField(input, {
           low, high, show, get: () => get(this.lab.state.aircraft),
           set: v => { const a = { ...this.lab.state.aircraft }; set(a, v); this.change(a); },

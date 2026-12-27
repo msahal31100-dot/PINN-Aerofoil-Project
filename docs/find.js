@@ -190,7 +190,7 @@
       fields.forEach((f, i) => {
         const [t0, t1] = f.range.thickness, base = f.five ? f.range.camber[0] : 0, at = c => [f.x + (c.thickness - t0) * f.w, f.y + (f.rows - 1 - (c.camber - base)) * f.h];
         g.fillStyle = soft; g.textAlign = 'left';
-        g.fillText(f.five ? `5-digit, highest at ${5 * f.position}%` : `camber highest at ${10 * f.position}%`, f.x, f.y - 7);
+        g.fillText(f.five ? `5-digit, highest at ${5 * f.position}%` : `camber highest at ${10 * f.position}%`, f.x, f.y - 7);         // up the side: camber, or the design lift
         for (const c of f.cells.values()) {
           const [x, y0] = at(c);
           g.globalAlpha = 1; g.fillStyle = empty; g.fillRect(x, y0, Math.max(1, f.w - 0.6), f.h - 0.8);
@@ -199,12 +199,13 @@
           g.fillRect(x, y0, Math.max(1, f.w - 0.6), f.h - 0.8);
         }
         g.globalAlpha = 1;
-        // Where wind tunnels have been: up to NACA 4424, or the 230 series.
-        const tested = f.five ? (5 * f.position === 15 ? [2, 2] : null) : [0, f.position <= 4 ? 4 : 3];
-        if (tested) { const [a, b] = MODEL.tested.thickness, [x, y0] = at({ thickness: a, camber: tested[1] }); g.strokeStyle = ink; g.lineWidth = 1.25; g.strokeRect(x - 0.5, y0 - 0.5, (b - a + 1) * f.w, (tested[1] - tested[0] + 1) * f.h); }
+        // Where wind tunnels have been: up to NACA 4424, and 23012 to 23024.
+        const { series, seriesThickness, thickness: all } = MODEL.tested, own = +series[0];
+        const tested = f.five ? (f.position === +series[1] ? [own, own] : null) : [0, f.position <= 4 ? 4 : 3];
+        if (tested) { const [a, b] = f.five ? seriesThickness : all, [x, y0] = at({ thickness: a, camber: tested[1] }); g.strokeStyle = ink; g.lineWidth = 1.25; g.strokeRect(x - 0.5, y0 - 0.5, (b - a + 1) * f.w, (tested[1] - tested[0] + 1) * f.h); }
         g.fillStyle = soft; g.textAlign = 'center';
         for (let t = 10; t <= t1; t += 10) g.fillText(`${t}%`, Math.min(f.x + (t - t0 + 0.5) * f.w, W - 14), f.y + f.rows * f.h + 14);
-        if (i % across === 0) { g.textAlign = 'right'; for (let c = base; c <= f.range.camber[1]; c += f.five ? 1 : 3) g.fillText(f.five ? c : `${c}%`, f.x - 5, at({ thickness: t0, camber: c })[1] + f.h - 1); }
+        if (i % across === 0) { g.textAlign = 'right'; for (let c = base; c <= f.range.camber[1]; c += 3) g.fillText(f.five ? +(0.15 * c).toFixed(2) : `${c}%`, f.x - 5, at({ thickness: t0, camber: c })[1] + f.h - 1); }
       });
       if (this.chosen) {
         const { field: f, thickness, camber } = this.chosen, base = f.five ? f.range.camber[0] : 0, x = f.x + (thickness - f.range.thickness[0]) * f.w, y0 = f.y + (f.rows - 1 - (camber - base)) * f.h;

@@ -121,7 +121,21 @@ one rule in three places: `beyond_tests()` in [`src/naca.py`](src/naca.py) for P
 checks that both agree. The networks were trained on XFoil out to 9% camber and 40% thickness, so they do not have to extrapolate there. The stall
 estimate does: beyond 24% it keeps the values of the 24% sections.
 
-## 6. The whole wing
+## 6. Numbers with five digits
+
+NACA 23012 is not a 4-digit section with one more digit. Its camber line is another curve: a cubic up to about 20% of the chord, then a straight line to
+the tail. That puts the camber far forward, which gives a high maximum lift with very little nose-down moment. The number says: first digit times 0.15 is the design lift
+(2 gives 0.3), the next two divided by 2 are the position of the highest camber in percent (30 gives 15%), and the last two are the thickness.
+
+- **Same code, own networks.** [`src/families.py`](src/families.py) holds everything in which the families differ: the camber line, the ranges and a few scales. The map, the PINN,
+  the viscous network and the stall estimate are the same code for both. Each family has its own pair of networks, because one small network for two kinds of curve would do both worse.
+- **The constants are solved, not looked up.** NACA printed them for five positions. Here they follow from their definition: the cubic ends where its curvature has faded to
+  zero, it is level at the highest point, and the design lift fixes its size (thin-airfoil theory). So every position in between works too. A test compares them with NACA's table, and they agree within 0.4%.
+- **Its own stall table.** Wind tunnels tested 23012 to 23024. Thinner sections of this family follow the 4-digit table, scaled so that both meet at 12%. That part is a guess, so
+  23006 to 23011 carry the warning like every section without a test.
+- The training data are 1,456 XFoil runs of 182 airfoils. In 90.7% of the points XFoil found a solution.
+
+## 7. The whole wing
 
 A section is a wing without ends. A real wing has tips, and there air slips from the high pressure below to the low pressure above. The whirl this
 leaves behind bends the air downwards in front of the whole wing. So every part of the wing meets the air at a smaller angle than the pilot sees,
@@ -144,7 +158,7 @@ of the ready-made aircraft were chosen so that their cruise speed comes out righ
 The 152 stalls at 46 knots here and at 48 in the handbook. A real wing has rivets, joints and a fuselage in the middle, so it stalls a little sooner. The 172 stalls at 54.2 (handbook 53) and the
 182 at 59.5 (handbook 54). Later models of those two have a rounder leading edge, which delays the stall, and the page does not know about it.
 
-## 7. The simulation
+## 8. The simulation
 
 [`docs/flight.js`](docs/flight.js) moves an aircraft through time in steps of 0.01 s with the Runge-Kutta method. It knows five things: speed along and up, pitch, how fast
 the pitch changes, and position. Lift, drag, weight and propeller pull give the acceleration (Newton), the wing table gives lift and drag.
@@ -162,7 +176,7 @@ up and down (the phugoid). One swing takes 24.7 s at 55 m/s, and Lanchester's fo
 **What it leaves out.** Rolling, yawing and spinning. The tail as a part of its own. The shaking of a stalled wing, and the extra lift a wing has for a moment when it is pulled
 up very fast (dynamic stall). So it shows what happens and roughly how much, and it does not replace a flight test.
 
-## 8. What did not work, and what changed because of it
+## 9. What did not work, and what changed because of it
 
 The numbers in this table are from the time of each change. Most were measured on the first, narrower range, NACA 0006 to 6624.
 
@@ -180,7 +194,7 @@ The numbers in this table are from the time of each change. Most were measured o
 | Whole wing worked out in every step of a simulation | 26 s of flight took 1.3 s to compute, too slow to follow a slider or a typed number | A table of the wing at 91 angles, filled for the speeds that come up. The same flight takes 0.04 s |
 | Angles added up without a limit in the simulation | Past the top of a loop the angle of attack was a full turn off, and the forces with it | Angles are kept between −180 and 180, and a run stops when the aircraft flies sideways |
 
-## 9. The web page
+## 10. The web page
 
 The layout follows XFLR5: polars in one view, one operating point in another, everything you can change in a column on the right. The table of
 foils under the graphs comes from QBlade, the sliders with a field to type in from OpenVSP, one job per tab from JavaFoil. No code or pictures
@@ -191,14 +205,16 @@ were taken from any of them.
 - **Streamlines are contour lines.** The PINN gives the stream function, and a streamline is a line on which it keeps its value. So the page
   draws them like height lines on a map, with no particles to trace.
 - **Rough while you drag, fine when you stop.** The picture uses fewer cells while a slider moves and is redrawn 0.14 seconds after it stops.
-- **The map checks every airfoil.** For one job the search asks both networks about all 1,878 sections, 15 angles each, and colours them by drag. The best 30 are then worked out
+- **The map checks every airfoil.** For one job the search asks both networks about all 2,226 sections, 15 angles each, and colours them by drag. The best 30 are then worked out
   with their full curves.
 - **A scenario is a short text.** The address holds the airfoil, the aircraft and the events, so a link brings all of it back without a server. Saved scenarios
   stay in the visitor's browser.
+- **The datasheet is a PDF written by hand.** A PDF is a list of numbered objects, a text full of drawing commands, and a table that says where each object starts.
+  [`docs/pdf.js`](docs/pdf.js) does that in about a hundred lines, so the page needs no library. The graphs in it come from the same function as those on the page.
 - **The tour is one dark sheet with holes.** The holes are cut out of the sheet itself (`clip-path`), so the lit parts of the page can still be
   used. It looks before every frame whether something has moved, because a thicker airfoil pushes the sliders down.
 
-## 10. Questions worth being ready for
+## 11. Questions worth being ready for
 
 **Is it a PINN if one network learns from data?** The flow network is a PINN: no data, only physics. The viscous network is an ordinary
 data-driven surrogate that starts from it. Say it that way.
@@ -218,7 +234,7 @@ here is the flow around the airfoil and the pressure on it, which the viscous ne
 ![Error against the number of training airfoils](figures/07_learning_curve.png)
 
 **Is the PINN faster than the classical method?** For ideal flow around one airfoil, not by a margin that matters: both take milliseconds. Its
-advantage is one small differentiable model for the whole family, which runs in a browser. The large speed-up, about 2,000 times, is
+advantage is one small differentiable model for the whole family, which runs in a browser. The large speed-up, 2,000 to 3,000 times, is
 the viscous network against XFoil.
 
 **How do you know it is right?** Four checks. The exact potential-flow solution (`src/exact_flow.py`), which was itself compared with

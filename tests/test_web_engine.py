@@ -10,12 +10,14 @@ import numpy as np
 import pytest
 
 from src import config
-from src.naca import beyond_tests, parse_naca
+from src.families import FIVE
+from src.naca import beyond_tests, family_of, parse_naca
 from src.predict import Airfoil
 from src.stall import RealSection, estimate_stall
 
 CASES = [("0012", 0, 3e6), ("2412", 4, 3e6), ("4415", 10, 1e6), ("6409", -3, 3e5), ("2424", 14, 9e6), ("1610", 7, 5e5), ("0006", 3, 5e5),
-         ("7430", 6, 3e6), ("9740", 2, 6e6), ("0040", -5, 1e6), ("9306", 1, 2e5)]
+         ("7430", 6, 3e6), ("9740", 2, 6e6), ("0040", -5, 1e6), ("9306", 1, 2e5),
+         ("23012", 4, 3e6), ("23024", 12, 9e6), ("43015", 6, 1e6), ("12006", 2, 5e5), ("45030", 8, 6e6)]
 pytestmark = [pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed"),
               pytest.mark.skipif(not (config.WEB_DIR / "model.js").exists(), reason="run python -m src.export_web first")]
 
@@ -23,14 +25,14 @@ SCRIPT = """
 global.window = globalThis;
 require('%(docs)s/model.js');
 const E = require('%(docs)s/engine.js'), M = window.AIRFOIL_MODEL;
-const flowNet = new E.Network(M.flow), viscousNet = new E.Network(M.viscous);
-const out = JSON.parse(process.argv[2]).map(([m, p, t, alpha, re]) => {
-  const shape = E.makeShape(m, p, t), flow = new E.AirfoilFlow(flowNet, shape);
+const pairs = [M, M.five].map(part => ({flow: new E.Network(part.flow), viscous: new E.Network(part.viscous), stall: part.stall}));
+const out = JSON.parse(process.argv[2]).map(([m, p, t, alpha, re, five]) => {
+  const {flow: flowNet, viscous: viscousNet, stall} = pairs[five], shape = E.makeShape(m, p, t, Boolean(five)), flow = new E.AirfoilFlow(flowNet, shape);
   flow.buildField(38, 144);
   const computed = E.viscous(viscousNet, shape, alpha, re, flow.lift(alpha));
   const stream = flow.freeStream(alpha), sweep = [];
   for (let a = -10; a <= 20; a += 0.5) sweep.push({alpha: a, ...E.viscous(viscousNet, shape, a, re, flow.lift(a))});
-  const stalls = [1, -1].map(way => E.stall(sweep, t, M.stall, way)), curve = new E.RealCurve(sweep, stalls, shape, M.stall.bendFrom);
+  const stalls = [1, -1].map(way => E.stall(sweep, t, stall, way)), curve = new E.RealCurve(sweep, stalls, shape, M.stall.bendFrom);
   return {ideal: flow.lift(alpha), ...computed, stall: stalls, real: sweep.map(r => curve.at(r.alpha, r)), cp: [...flow.surfacePressure(alpha).cp],
           velocity: [[-0.5, 0.1], [0.3, 0.3], [0.7, -0.25], [1.5, 0.05]].map(q => flow.velocityAt(...q, stream))};
 });
@@ -48,7 +50,7 @@ def run_page_code(script, argument, tmp_path):
 
 def test_page_and_python_give_the_same_answers(tmp_path):
     airfoils = [Airfoil(naca) for naca, _, _ in CASES]
-    arguments = [[a.m, a.p, a.t, alpha, re] for a, (_, alpha, re) in zip(airfoils, CASES)]
+    arguments = [[a.m, a.p, a.t, alpha, re, int(a.family is FIVE)] for a, (_, alpha, re) in zip(airfoils, CASES)]
     for airfoil, (naca, alpha, re), web in zip(airfoils, CASES, run_page_code(SCRIPT, arguments, tmp_path)):
         python = airfoil.solve(alpha, re)
         assert web["ideal"] == pytest.approx(airfoil.flow.lift(alpha), abs=1e-5), naca
@@ -83,16 +85,16 @@ console.log(JSON.stringify(JSON.parse(process.argv[2]).map(number => {
 
 
 def test_sections_beyond_4424_are_marked_on_the_page_and_in_its_files(tmp_path):
-    numbers = ["0006", "0012", "2412", "4424", "4425", "2430", "6412", "9226", "9740"]
+    numbers = ["0006", "0012", "2412", "4424", "4425", "2430", "6412", "9226", "9740", "23012", "23024", "23009", "23030", "24012"]
     for naca, page in zip(numbers, run_page_code(FOILS, numbers, tmp_path)):
-        assert page["beyond"] == beyond_tests(*parse_naca(naca)), naca
+        assert page["beyond"] == beyond_tests(*parse_naca(naca), family_of(naca)), naca
         for file in ("polar", "table"):
             assert ("not actual test data" in page[file]) == page["beyond"], naca
 
 
 def test_numbers_the_page_cannot_do_get_an_explanation(tmp_path):
-    for naca, page in zip(["23012", "241", "2912", "4004", "2404", "2441", "9227"], run_page_code(
-            FOILS, ["23012", "241", "2912", "4004", "2404", "2441", "9227"], tmp_path)):
+    numbers = ["241", "2912", "4004", "2404", "2441", "9227", "63012", "23112", "26012", "23005", "42030"]
+    for naca, page in zip(numbers, run_page_code(FOILS, numbers, tmp_path)):
         assert page["error"].endswith("."), naca
 
 

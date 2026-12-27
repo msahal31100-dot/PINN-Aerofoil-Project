@@ -99,13 +99,14 @@ def naca_label(m, p, t, family=FOUR):
 def beyond_tests(m, p, t, family=FOUR):
     """Is there no wind-tunnel data for sections like this one in the project?
 
-    The 4-digit measurements end at NACA 4424, the 5-digit ones cover the 230 series up to 23024.
+    The 4-digit measurements end at NACA 4424, the 5-digit ones go from 23012 to 23024.
     """
     number = naca_label(m, p, t, family).split()[1]
-    low, high = config.TESTED_THICKNESS
+    five = len(number) == 5
+    low, high = config.TESTED_FIVE_THICKNESS if five else config.TESTED_THICKNESS
     if not low <= round(t, 2) <= high:
         return True
-    return not number.startswith(config.TESTED_FIVE) if len(number) == 5 else int(number) > int(config.LAST_TESTED)
+    return not number.startswith(config.TESTED_FIVE) if five else int(number) > int(config.LAST_TESTED)
 
 
 def clean(digits):

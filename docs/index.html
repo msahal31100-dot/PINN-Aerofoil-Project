@@ -6,7 +6,7 @@
 <meta name="description" content="Polars, pressure and flow of NACA airfoils, whole wings, and flights over time: stall, gusts, engine failure. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body data-view="polars">
 <noscript>
@@ -83,7 +83,7 @@
     <div id="fly-path"></div>
     <div class="strip"></div><div class="strip"></div><div class="strip"></div><div class="strip"></div>
     <div id="player">
-      <button type="button" id="play" class="main">Play</button>
+      <button type="button" id="play" class="main" title="Space">Play</button>
       <span id="fly-time"></span>
       <div class="track"><input id="fly-slider" type="range" aria-label="Time"></div>
       <select id="fly-rate" aria-label="Playing speed"><option value="0.25">¼ speed</option><option value="1">real time</option><option value="2">2 × faster</option><option value="5">5 × faster</option></select>
@@ -134,7 +134,8 @@
 <aside id="aircraft" data-in="wing fly" aria-label="Aircraft">
   <select id="aircraft-pick" aria-label="Aircraft"></select>
   <div class="fields" id="aircraft-fields"></div>
-  <details><summary>More about the aircraft</summary><div class="fields" id="aircraft-details"></div></details>
+  <details><summary>More about the aircraft</summary><div class="fields" id="aircraft-details"></div>
+    <p>The straight part is where the chord stays the same, before the wing tapers. Washout turns the tips nose down. The rest is fuselage, tail and wheels, as a drag area: 0.3 to 0.6 m² for a light aircraft.</p></details>
   <div class="fields" id="tunnel-fields"></div>
   <p id="aircraft-note" role="status"></p>
 </aside>
@@ -194,7 +195,7 @@
       <label>Thickest <span><input id="f-thick" type="number" value="18">%</span></label>
       <label>Room before stall <span><input id="f-room" type="number" value="6">°</span></label>
     </div>
-    <label class="check"><input id="f-beyond" type="checkbox"> Include sections beyond 4424, which are calculated only</label>
+    <label class="check"><input id="f-beyond" type="checkbox"> Include sections without test data, which are calculated only</label>
     <button type="submit" class="main">Find foils</button>
     <p id="find-note" role="status"></p>
   </form>
@@ -220,6 +221,7 @@
     <figure><div id="graph-clmax"></div><figcaption id="cap-clmax"></figcaption></figure>
   </div>
   <dl class="proofs" id="facts"></dl>
+  <p id="trust-five"></p>
   <h2>The wing and the simulation</h2>
   <dl class="proofs" id="flight-facts"></dl>
   <h2>Beyond NACA 4424</h2>
@@ -269,21 +271,23 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=9"></script>
-<script src="engine.js?v=9"></script>
-<script src="foil.js?v=9"></script>
-<script src="air.js?v=9"></script>
-<script src="wing.js?v=9"></script>
-<script src="flight.js?v=9"></script>
-<script src="scenarios.js?v=9"></script>
-<script src="page.js?v=9"></script>
-<script src="graph.js?v=9"></script>
-<script src="flowview.js?v=9"></script>
-<script src="files.js?v=9"></script>
-<script src="aircraft.js?v=9"></script>
-<script src="simulate.js?v=9"></script>
-<script src="find.js?v=9"></script>
-<script src="tour.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="model.js?v=10"></script>
+<script src="engine.js?v=10"></script>
+<script src="foil.js?v=10"></script>
+<script src="air.js?v=10"></script>
+<script src="wing.js?v=10"></script>
+<script src="flight.js?v=10"></script>
+<script src="scenarios.js?v=10"></script>
+<script src="page.js?v=10"></script>
+<script src="graph.js?v=10"></script>
+<script src="flowview.js?v=10"></script>
+<script src="files.js?v=10"></script>
+<script src="pdf.js?v=10"></script>
+<script src="datasheet.js?v=10"></script>
+<script src="aircraft.js?v=10"></script>
+<script src="simulate.js?v=10"></script>
+<script src="find.js?v=10"></script>
+<script src="tour.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

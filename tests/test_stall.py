@@ -2,8 +2,10 @@
 import numpy as np
 import pytest
 
+from src.families import FIVE, FOUR
 from src.predict import Airfoil
-from src.stall import BEND_FROM, RealSection, computed_peak, data_range, estimate_stall, flat_plate, leave_one_out, measured_stalls
+from src.stall import (BEND_FROM, RealSection, computed_peak, data_range, estimate_stall, flat_plate, leave_one_out, load_calibration,
+                       measured_stalls)
 
 
 def test_sections_left_out_are_estimated_well():
@@ -14,6 +16,19 @@ def test_sections_left_out_are_estimated_well():
     # The computed peak on its own is several degrees late and far too high.
     assert (check.angle_computed - check.angle_tunnel).mean() > 3
     assert (check.clmax_computed / check.clmax_tunnel - 1).mean() > 0.2
+
+
+def test_five_digit_sections_left_out_are_estimated_well():
+    check = leave_one_out(measured_stalls(FIVE), FIVE)
+    assert (check.angle_estimate - check.angle_tunnel).abs().mean() < 1.5
+    assert (check.clmax_estimate / check.clmax_tunnel - 1).abs().mean() < 0.05
+
+
+def test_the_tables_of_both_families_join_at_the_thinnest_tested_five_digit_section():
+    four, five = load_calibration(FOUR).set_index("thickness"), load_calibration(FIVE).set_index("thickness")
+    assert list(five.index) == [6, 8, 9, 10, 12, 15, 18, 21, 24]
+    ratio = five.loc[[6, 8, 9, 10, 12]] / four.loc[[6, 8, 9, 10, 12]]
+    assert np.allclose(ratio, ratio.loc[12], atol=1e-3)                       # the same shape, only scaled
 
 
 def test_lower_reynolds_numbers():

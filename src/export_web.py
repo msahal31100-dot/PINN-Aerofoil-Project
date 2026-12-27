@@ -14,7 +14,7 @@ import pandas as pd
 import torch
 
 from src import config
-from src.families import FOUR
+from src.families import FIVE, FOUR
 from src.stall import ANGLE_MARGIN, BEND_FROM, PEAK_SHARE, load_calibration
 
 
@@ -30,16 +30,20 @@ def pack(name, family=FOUR):
 
 
 def number_range():
-    """Which NACA numbers the page offers, in digits, and where the wind-tunnel data ends."""
-    offered = {name: [round(scale * v) for v in config.UI_RANGES[key]]
-               for name, key, scale in [("camber", "camber", 100), ("position", "camber_pos", 10), ("thickness", "thickness", 100)]}
-    offered["fold"] = config.UI_MAX_FOLD
-    tested = {"last": int(config.LAST_TESTED), "series": config.TESTED_FIVE, "thickness": [round(100 * t) for t in config.TESTED_THICKNESS]}
-    return offered, tested
+    """Which NACA numbers the page offers, in digits, with 4 of them and with 5, and where the wind-tunnel data ends."""
+    def percent(values):
+        return [round(100 * v) for v in values]
+    four = {"camber": percent(config.UI_RANGES["camber"]), "position": [round(10 * p) for p in config.UI_RANGES["camber_pos"]],
+            "thickness": percent(config.UI_RANGES["thickness"]), "fold": config.UI_MAX_FOLD}
+    five = {**{name: list(ends) for name, ends in config.FIVE_DIGITS.items()},
+            "thickness": percent(config.FIVE_UI_RANGES["thickness"]), "fold": config.UI_MAX_FOLD}
+    tested = {"last": int(config.LAST_TESTED), "thickness": percent(config.TESTED_THICKNESS),
+              "series": config.TESTED_FIVE, "seriesThickness": percent(config.TESTED_FIVE_THICKNESS)}
+    return four, five, tested
 
 
 def wind_tunnel_points():
-    summary = pd.read_csv(config.WIND_TUNNEL_DIR / "naca_4digit_summary.csv", dtype={"naca": str})
+    summary = pd.concat([pd.read_csv(family.tunnel_file, dtype={"naca": str}) for family in (FOUR, FIVE)])
     points = pd.read_csv(config.WIND_TUNNEL_DIR / "naca0012_lift_drag.csv")
     pressure = pd.read_csv(config.WIND_TUNNEL_DIR / "naca0012_pressure.csv")
     lift = points[points.source == "Abbott & von Doenhoff 1959"]
@@ -53,9 +57,9 @@ def wind_tunnel_points():
     }
 
 
-def stall_table():
+def stall_table(family=FOUR):
     """What src/stall.py needs, for the page to make the same estimate."""
-    table = load_calibration()
+    table = load_calibration(family)
     return {"thickness": table.thickness.tolist(), "angle": table.angle.round(2).tolist(), "keep": table.keep.round(4).tolist(),
             "peakShare": PEAK_SHARE, "angleMargin": ANGLE_MARGIN, "bendFrom": BEND_FROM}
 
@@ -63,7 +67,8 @@ def stall_table():
 def accuracy_section():
     """The words and numbers of the section "How close is it to a real wind tunnel?"."""
     s = json.loads((config.RESULTS_DIR / "summary.json").read_text())
-    offered, _ = number_range()
+    five = json.loads((config.RESULTS_DIR / "five_digit_summary.json").read_text())
+    offered, _, _ = number_range()
     stall = pd.read_csv(config.RESULTS_DIR / "stall_check.csv", dtype={"naca": str})
     return {
         "intro": "Wind tunnels measured this family of airfoils from the 1930s on, and the results are public. "
@@ -72,6 +77,17 @@ def accuracy_section():
         "clmaxCaption": f"One pair per NACA section. The computed peak (grey) is {s['stall_clmax_mape_computed']:.0f}% too high on average, like XFoil's, "
                         "which the network learned from. So the page bends every lift curve to a stall read from the measurements (blue). For "
                         f"each section it was read from the 15 others, and it is off by {s['stall_clmax_mape']:.0f}% and {s['stall_angle_mae']:.0f}°.",
+        "five": f"Numbers with five digits, like 23012, have two networks of their own, trained and checked in the same way. On {five['test_airfoils']:.0f} such "
+                f"sections kept out of training they are {five['test_cl_mae']:.3f} off in lift coefficient and {five['test_cd_mape']:.1f}% in drag, against XFoil. Wind tunnels "
+                f"tested 23012 to 23024. When the stall of each is read from the other four, it is off by {five['stall_angle_mae']:.1f}° and {five['stall_clmax_mape']:.0f}% of the lift.",
+        "sheet": {
+            "four": "Calculated, not measured. The flow comes from a physics-informed neural network that solves ideal flow, friction from a second network trained on XFoil "
+                    f"(smooth surface, Ncrit 9). Against the NACA wind tunnel, over 15 sections up to {config.LAST_TESTED}, the zero-lift angle is {s['family_alpha0_mae']:.1f}° off on average. The stall is read "
+                    f"from those tests and is off by {s['stall_angle_mae']:.0f}° and {s['stall_clmax_mape']:.0f}% of the lift on sections left out. This is one section of an endless wing, below Mach 0.3.",
+            "five": "Calculated, not measured. The flow comes from a physics-informed neural network that solves ideal flow, friction from a second network trained on XFoil "
+                    f"(smooth surface, Ncrit 9). Against the NACA wind tunnel, on 23012 to 23024, the zero-lift angle is {five['alpha0_mae']:.1f}° off on average. The stall is read "
+                    f"from those tests and is off by {five['stall_angle_mae']:.0f}° and {five['stall_clmax_mape']:.0f}% of the lift on sections left out. This is one section of an endless wing, below Mach 0.3.",
+        },
         "beyond": f"The wind-tunnel data used here stops at NACA {config.LAST_TESTED}. Past that, nothing on this page has been checked against a "
                   f"measurement. The numbers are calculated: the networks learned from XFoil runs up to {offered['camber'][1]}% camber and "
                   f"{offered['thickness'][1]}% thickness. On {s['beyond_airfoils']:.0f} such sections kept out of training they are {s['beyond_cl_mae']:.3f} "
@@ -94,7 +110,7 @@ def accuracy_section():
             "Flights. The aircraft climbs, dives and pitches, but never rolls or spins, and the pilot only holds an angle of attack. A real stall is rougher.",
             "Rough or dirty surfaces. The numbers are for a smooth, clean surface in calm air. Bugs, rivets and rain add drag and bring stall forward.",
             f"Other families. Only NACA 4-digit shapes with camber up to {offered['camber'][1]}%, camber position {offered['position'][0]}0 to "
-            f"{offered['position'][1]}0% and thickness {offered['thickness'][0]} to {offered['thickness'][1]}%.",
+            f"{offered['position'][1]}0% and thickness {offered['thickness'][0]} to {offered['thickness'][1]}%, and 5-digit ones with a 0 in the middle.",
         ],
     }
 
@@ -118,8 +134,9 @@ def flight_section():
 
 
 def main():
-    offered, tested = number_range()
-    model = {"range": offered, "tested": tested, "flow": pack("flow_pinn"), "viscous": pack("viscous_net"),
+    four, five, tested = number_range()
+    model = {"range": four, "tested": tested, "flow": pack("flow_pinn"), "viscous": pack("viscous_net"),
+             "five": {"range": five, "flow": pack("flow_pinn", FIVE), "viscous": pack("viscous_net", FIVE), "stall": stall_table(FIVE)},
              "windTunnel": wind_tunnel_points(), "stall": stall_table(), "trust": accuracy_section()}
     path = config.WEB_DIR / "model.js"
     path.write_text("/* Written by `python -m src.export_web`. Do not edit by hand. */\n"

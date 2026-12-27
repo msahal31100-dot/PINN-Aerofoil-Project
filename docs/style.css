@@ -238,6 +238,7 @@ legend + * { clear: both; }
 #aircraft label { color: var(--soft); font-size: 15px; }
 #aircraft input { font-weight: 600; }
 summary { padding: 9px 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+details p { padding-top: 8px; color: var(--soft); font-size: 15px; line-height: 1.35; }
 #aircraft-note { padding-top: 8px; color: var(--amber-ink); font-size: 15px; }
 #aircraft-note:empty { display: none; }
 #tunnel-fields, .windy[data-view="fly"] #aircraft > :is(select, #aircraft-fields, details, #aircraft-note) { display: none; }

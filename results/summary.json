@@ -44,8 +44,8 @@
   "cp_mae_15_ideal": 0.24512,
   "cp_mae_4412_at_max_lift": 0.20587,
   "xfoil_polar_s": 2.35,
-  "network_polar_s": 0.0009665,
-  "new_airfoil_s": 0.0045693,
-  "exact_flow_s": 0.0076109,
-  "pinn_flow_s": 0.0026094
+  "network_polar_s": 0.00081495,
+  "new_airfoil_s": 0.0044443,
+  "exact_flow_s": 0.0078096,
+  "pinn_flow_s": 0.002602
 }

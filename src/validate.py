@@ -23,11 +23,12 @@ import pandas as pd
 
 from src import config
 from src.exact_flow import ExactFlow
+from src.families import FOUR
 from src.flow import AirfoilFlow
 from src.naca import beyond_tests, naca_label, parse_naca
 from src.plotting import INK, INK_SECONDARY, PREDICTION, SERIES, XFOIL, apply_style
 from src.predict import Airfoil, load_viscous_net, plot_flow
-from src.stall import BEND_FROM, CALIBRATION_FILE, RealSection, calibrate, leave_one_out, load_calibration, measured_stalls
+from src.stall import BEND_FROM, RealSection, calibrate, leave_one_out, load_calibration, measured_stalls
 from src.train_viscous import load_dataset, predict, scores
 
 CATALOGUE_FILE = config.RESULTS_DIR / "xfoil_catalogue.csv"
@@ -39,13 +40,13 @@ REGIONS = ["below stall", "within 2 deg of stall", "past stall"]
 
 # ---- 1. Flow PINN against the exact solution ---------------------------------------
 
-def check_flow(n_shapes=100, alphas=(0, 4, 8)):
+def check_flow(family=FOUR, n_shapes=100, alphas=(0, 4, 8)):
     """Lift and surface pressure on random airfoils from the range offered on the page."""
     rng = np.random.default_rng(2026)
-    lows, highs = np.array(list(config.UI_RANGES.values())).T
+    lows, highs = np.array(list(family.ui.values())).T
     rows = []
     for m, p, t in lows + (highs - lows) * rng.random((n_shapes, 3)):
-        pinn, exact = AirfoilFlow(m, p, t), ExactFlow(m, p, t, n_per_side=100)
+        pinn, exact = AirfoilFlow(m, p, t, family=family), ExactFlow(m, p, t, n_per_side=100, family=family)
         for alpha in alphas:
             error = pinn.surface_pressure(alpha)[1] - exact.surface_pressure(alpha)[1]
             rows.append({"camber": m, "camber_pos": p, "thickness": t, "alpha": alpha,
@@ -54,17 +55,17 @@ def check_flow(n_shapes=100, alphas=(0, 4, 8)):
                          "cp_lowest_exact": exact.surface_pressure(alpha)[1].min()})
     table = pd.DataFrame(rows)
     table["cl_error"] = (table.cl_pinn - table.cl_exact).abs()
-    table.to_csv(config.RESULTS_DIR / "flow_vs_exact.csv", index=False, float_format="%.5f")
+    table.to_csv(family.result_file("flow_vs_exact"), index=False, float_format="%.5f")
     return table
 
 
 # ---- 2. Viscous network against XFoil ----------------------------------------------
 
-def check_viscous():
-    """Test airfoils only. Errors are split at NACA 4424, and by how close each point is to stall."""
-    data = load_dataset()
+def test_points(family=FOUR):
+    """Every point of the test airfoils: what XFoil found, what the network says (_net), and how far it is from the stall."""
+    data = load_dataset(family)
     asked = data[data.split == "test"].copy()
-    answer = predict(load_viscous_net(), asked)
+    answer = predict(load_viscous_net(family), asked)
     asked[[f"{c}_net" for c in answer.columns]] = answer
     known_right = ((asked.known_net >= 0.5) == asked.found).mean()
     test = asked[asked.found]
@@ -74,15 +75,26 @@ def check_viscous():
     test = test.join(peaks, on=run)
     test["from_stall"] = test.alpha - test.alpha_stall
     test["region"] = np.select([test.from_stall <= -2, test.from_stall <= 2], REGIONS[:2], REGIONS[2])
-    test["beyond"] = [beyond_tests(*shape) for shape in test[SHAPE].to_numpy()]
+    return test, known_right
+
+
+def scores_by_region(groups):
+    """groups = {name: points}. One row of errors for each group as a whole and for each region of it."""
     renamed = {"cl_net": "cl", "cd_net": "cd", "cm_net": "cm"}
     table = {}
-    for group, points in [("up to 4424", test[~test.beyond]), ("beyond 4424", test[test.beyond])]:
+    for group, points in groups.items():
         for name in ["all points", *REGIONS]:
             part = points if name == "all points" else points[points.region == name]
             table[f"{group}, {name}"] = {"airfoils": part.airfoil_id.nunique(), "points": len(part),
                                          **scores(part, part[list(renamed)].rename(columns=renamed))}
-    table = pd.DataFrame(table).T
+    return pd.DataFrame(table).T
+
+
+def check_viscous():
+    """Test airfoils only. Errors are split at NACA 4424, and by how close each point is to stall."""
+    test, known_right = test_points()
+    test["beyond"] = [beyond_tests(*shape) for shape in test[SHAPE].to_numpy()]
+    table = scores_by_region({"up to 4424": test[~test.beyond], "beyond 4424": test[test.beyond]})
     table.index.name = "region"
     table.to_csv(config.RESULTS_DIR / "viscous_by_region.csv", float_format="%.5f")
 
@@ -97,17 +109,19 @@ def check_viscous():
 
 # ---- 3. Against the wind tunnel ------------------------------------------------------
 
-def run_xfoil_references():
+def run_xfoil_references(family=FOUR):
     """XFoil at the exact conditions of the measurements, so its own error can be told apart."""
     from src.xfoil import viscous_polar, viscous_pressure
-    summary = pd.read_csv(config.WIND_TUNNEL_DIR / "naca_4digit_summary.csv", dtype={"naca": str})
+    summary = pd.read_csv(family.tunnel_file, dtype={"naca": str})
     polars = []
-    for naca, reynolds in [(n, RE_FAMILY) for n in summary.naca] + [("0012", RE_0012), ("0012", RE_PRESSURE)]:
+    for naca, reynolds in [(n, RE_FAMILY) for n in summary.naca] + ([("0012", RE_0012), ("0012", RE_PRESSURE)] if family is FOUR else []):
         start = time.perf_counter()
-        polar, _ = viscous_polar(*parse_naca(naca), reynolds)
+        polar, _ = viscous_polar(*parse_naca(naca), reynolds, family=family)
         polars.append(polar.assign(naca=naca, reynolds=reynolds, seconds=round(time.perf_counter() - start, 2)))
         print(f"XFoil NACA {naca} at Re = {reynolds:g}: {len(polar)} points")
-    pd.concat(polars).to_csv(CATALOGUE_FILE, index=False)
+    pd.concat(polars).to_csv(family.result_file("xfoil_catalogue"), index=False)
+    if family is not FOUR:
+        return
     pressures = viscous_pressure(*parse_naca("0012"), RE_PRESSURE, [0, 10, 15])
     pd.concat([pd.DataFrame(cp, columns=["x", "cp"]).assign(alpha=a) for a, cp in zip([0, 10, 15], pressures)]
               ).to_csv(CATALOGUE_CP_FILE, index=False)
@@ -121,10 +135,10 @@ def line_features(alpha, cl, cm):
     return -offset / slope, slope, cm[linear].mean()
 
 
-def check_wind_tunnel_family():
-    """The 15 sections with published data, at Re = 9 million."""
-    measured = pd.read_csv(config.WIND_TUNNEL_DIR / "naca_4digit_summary.csv", dtype={"naca": str})
-    xfoil = pd.read_csv(CATALOGUE_FILE, dtype={"naca": str})
+def check_wind_tunnel_family(family=FOUR):
+    """The sections with published data at Re = 9 million: 15 with 4 digits, 5 with 5."""
+    measured = pd.read_csv(family.tunnel_file, dtype={"naca": str})
+    xfoil = pd.read_csv(family.result_file("xfoil_catalogue"), dtype={"naca": str})
     rows = []
     for tunnel in measured.itertuples():
         row = {"naca": tunnel.naca, "alpha0_tunnel": tunnel.alpha_zero_lift_deg, "slope_tunnel": tunnel.lift_slope_per_deg,
@@ -137,7 +151,7 @@ def check_wind_tunnel_family():
             row[f"clmax_{name}"] = polar.cl[trusted].max()
         rows.append(row)
     table = pd.DataFrame(rows)
-    table.to_csv(config.RESULTS_DIR / "wind_tunnel_family.csv", index=False, float_format="%.4f")
+    table.to_csv(family.result_file("wind_tunnel_family"), index=False, float_format="%.4f")
     return table
 
 
@@ -171,14 +185,14 @@ def check_pressure_at_stall():
     return {"cp_mae_4412_at_max_lift": np.abs(np.interp(points.x, x[top][::-1], cp[top][::-1]) - points.cp).mean()}
 
 
-def check_stall():
+def check_stall(family=FOUR):
     """Refresh the stall table, and test the method on sections it has not been given."""
-    table = measured_stalls()
-    calibrate(table).to_csv(CALIBRATION_FILE, index=False, float_format="%.4f")
+    table = measured_stalls(family)
+    calibrate(table, family).to_csv(family.result_file("stall_calibration"), index=False, float_format="%.4f")
     load_calibration.cache_clear()
-    check = leave_one_out(table)
-    check.to_csv(config.RESULTS_DIR / "stall_check.csv", index=False, float_format="%.4f")
-    return check, check_bend(table)
+    check = leave_one_out(table, family)
+    check.to_csv(family.result_file("stall_check"), index=False, float_format="%.4f")
+    return check, table
 
 
 def check_bend(table):
@@ -374,8 +388,8 @@ def figure_0012():
     plt.close(fig)
 
 
-def figure_family(family, stall):
-    """15 NACA sections: four key numbers, wind tunnel against prediction."""
+def figure_family(family, stall, name="06_wind_tunnel_family.png"):
+    """The tested sections of a family: four key numbers, wind tunnel against prediction."""
     family = family.merge(stall[stall.reynolds == RE_FAMILY], on="naca", suffixes=("", "_stall"))
     fig, axes = plt.subplots(2, 2, figsize=(13, 7.6))
     axes = axes.ravel()
@@ -400,7 +414,7 @@ def figure_family(family, stall):
     axes[0].legend(fontsize=9)
     axes[3].legend(fontsize=9, loc="lower right")
     fig.tight_layout()
-    fig.savefig(config.FIGURES_DIR / "06_wind_tunnel_family.png")
+    fig.savefig(config.FIGURES_DIR / name)
     plt.close(fig)
 
 
@@ -435,7 +449,8 @@ def main():
     flow = check_flow()
     test, regions, stall, known_right = check_viscous()
     family = check_wind_tunnel_family()
-    stall_check, bend = check_stall()
+    stall_check, measured = check_stall()
+    bend = check_bend(measured)
     old = config.RESULTS_DIR / "summary.json"
     speed = {k: v for k, v in json.loads(old.read_text()).items() if k.endswith("_s")} if args.keep_times and old.exists() else measure_speed()
     models = pd.read_csv(config.RESULTS_DIR / "viscous_test_scores.csv", index_col=0)

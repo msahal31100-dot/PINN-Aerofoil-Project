@@ -7,7 +7,8 @@
 
 XFoil lets the lift grow for too long, and the viscous network has learned that from it: the
 computed peak comes several degrees late and is 16 to 37% too high. So this file does not use
-the peak as it is. It uses what 16 real sections did (data/wind_tunnel), by thickness:
+the peak as it is. It uses what 16 real sections with 4 digits and 5 with 5 digits did (data/wind_tunnel),
+each family for itself, by thickness:
 
     angle   the angle of attack at which they stalled
     keep    the lift they had there, as a share of the computed lift at the same angle
@@ -26,7 +27,6 @@ import pandas as pd
 from src import config
 from src.families import FOUR
 
-CALIBRATION_FILE = config.RESULTS_DIR / "stall_calibration.csv"
 PEAK_SHARE = 0.85      # real stall angle / angle of the computed peak, from the two tests at lower Reynolds
                        # numbers: NACA 4412 at 1.5 million (13.9 / 16.5) and 0012 at 2.9 million (16.1 / 18)
 BEND_FROM = 0.6        # the bend starts at this share of the maximum lift. Of 0.3 to 0.9 this fits the measured
@@ -72,28 +72,39 @@ def computed_peak(cl, first, last, way=1):
     return peak, peak != (last if way > 0 else first)
 
 
-def measured_stalls():
-    """The 16 sections: thickness, stall angle, maximum lift, and the same angle on the computed curve."""
+def measured_stalls(family=FOUR):
+    """The tested sections (16 with 4 digits, 5 with 5): thickness, stall angle, maximum lift, and the same angle on the computed curve."""
     from src.predict import Airfoil
-    summary = pd.read_csv(config.WIND_TUNNEL_DIR / "naca_4digit_summary.csv", dtype={"naca": str})
+    summary = pd.read_csv(family.tunnel_file, dtype={"naca": str})
     table = pd.DataFrame({"naca": summary.naca, "reynolds": 9e6, "angle": summary.alpha_at_clmax_deg, "clmax": summary.clmax})
-    points = pd.read_csv(config.WIND_TUNNEL_DIR / "naca0012_lift_drag.csv")
-    top = points.loc[points[points.source == "Abbott & von Doenhoff 1959"].cl.idxmax()]
-    table.loc[len(table)] = ["0012", 6e6, top.alpha_deg, top.cl]
+    if family is FOUR:
+        points = pd.read_csv(config.WIND_TUNNEL_DIR / "naca0012_lift_drag.csv")
+        top = points.loc[points[points.source == "Abbott & von Doenhoff 1959"].cl.idxmax()]
+        table.loc[len(table)] = ["0012", 6e6, top.alpha_deg, top.cl]
     computed = [float(Airfoil(row.naca).solve(row.angle, row.reynolds)["cl"]) for row in table.itertuples()]
     table["keep"] = table.clmax / computed
-    table["thickness"] = table.naca.str[2:].astype(int)
+    table["thickness"] = table.naca.str[-2:].astype(int)
     return table
 
 
-def calibrate(table):
-    """Average angle and keep for every measured thickness."""
-    return table.groupby("thickness")[["angle", "keep"]].mean().reset_index()
+def calibrate(table, family=FOUR):
+    """Average angle and keep for every measured thickness.
+
+    The 5-digit tests start at 12%. Thinner sections of that family follow the 4-digit table, scaled so that both meet there.
+    """
+    own = table.groupby("thickness")[["angle", "keep"]].mean().reset_index()
+    if family is FOUR:
+        return own
+    four, first = load_calibration(FOUR), own.iloc[0]
+    thin = four[four.thickness < first.thickness].copy()
+    for name in ("angle", "keep"):
+        thin[name] *= first[name] / np.interp(first.thickness, four.thickness, four[name])
+    return pd.concat([thin, own], ignore_index=True)
 
 
-@lru_cache(maxsize=1)
-def load_calibration():
-    return pd.read_csv(CALIBRATION_FILE)
+@lru_cache(maxsize=2)
+def load_calibration(family=FOUR):
+    return pd.read_csv(family.result_file("stall_calibration"))
 
 
 def estimate_stall(airfoil, reynolds, way=1, calibration=None):
@@ -102,7 +113,7 @@ def estimate_stall(airfoil, reynolds, way=1, calibration=None):
     Both are NaN when XFoil has no answer up to that point. That happens on thin sections at low
     Reynolds numbers. `first` and `last` are the angles between which there is an answer.
     """
-    table = load_calibration() if calibration is None else calibration
+    table = load_calibration(airfoil.family) if calibration is None else calibration
     angle = np.interp(100 * airfoil.t, table.thickness, table.angle)
     keep = np.interp(100 * airfoil.t, table.thickness, table.keep)
 
@@ -197,12 +208,12 @@ class RealSection:
         return {"cl": cl, "cd": cd, "stalled": stalled}
 
 
-def leave_one_out(table):
-    """Estimate each tested section from the other 15. The honest measure of how good this is."""
+def leave_one_out(table, family=FOUR):
+    """Estimate each tested section from the others. The honest measure of how good this is."""
     from src.predict import Airfoil
     rows = []
     for i, row in table.iterrows():
-        guess = estimate_stall(Airfoil(row.naca), row.reynolds, calibration=calibrate(table.drop(i)))
+        guess = estimate_stall(Airfoil(row.naca), row.reynolds, calibration=calibrate(table.drop(i), family))
         rows.append({"naca": row.naca, "reynolds": row.reynolds, "angle_tunnel": row.angle, "angle_estimate": guess["alpha"],
                      "angle_computed": guess["computed_alpha"], "clmax_tunnel": row.clmax, "clmax_estimate": guess["cl"],
                      "clmax_computed": guess["computed_cl"]})

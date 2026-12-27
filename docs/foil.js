@@ -68,7 +68,7 @@
       this.shape = shapeOf(five, camber, position, thickness);
       this.flow = flowOf(this.name, five, this.shape);
       this.tunnel = MODEL.windTunnel.summary[this.name] || (this.name === '0012' ? {} : null);   // measured data, if any
-      const { last, series, thickness: [thin, thick] } = MODEL.tested;
+      const { last, series, thickness: all, seriesThickness } = MODEL.tested, [thin, thick] = five ? seriesThickness : all;
       this.beyond = (five ? !this.name.startsWith(series) : +this.name > last) || thickness < thin || thickness > thick;
     }
 

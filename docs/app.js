@@ -21,10 +21,10 @@
   const TOUR_FOIL = '2412';                                   // what the tour borrows if nobody has picked a foil yet
   const NEXT_FOILS = ['4412', '0012', '2415', '4415', '6412', '0009', '4424'];      // "Add a foil" offers them in this order
   const NOTES = {                                             // shown behind the number in the list of examples
-    2412: 'Cessna 150 and 172 wing root', 4412: 'Aeronca Champion wing',
+    2412: 'Cessna 150 and 172 wing root', 4412: 'Aeronca Champion wing', 23012: 'Beechcraft Bonanza wing tip',
     '0012': 'symmetric, the most tested', '0009': 'thin and symmetric, tails',
   };
-  const BEYOND_EXAMPLES = ['6409', '6412', '6424', '4430', '7415', '8318', '9312'];
+  const BEYOND_EXAMPLES = ['6409', '6412', '6424', '4430', '7415', '8318', '9312', '23030', '24015', '43012'];
   const MOST_FOILS = 6;                                       // one per colour in style.css
   const WARNING = 'calculated / extrapolated numbers, not actual test data';
   const VIEWS = ['polars', 'point', 'find', 'wing', 'fly', 'accuracy'];
@@ -128,11 +128,13 @@
   // ================================================================ words and numbers
   const glide = r => Math.abs(r.cl) < 0.005 ? 0 : r.cl / r.cd;
 
+  /** The highest camber and where it is: '2% camber at 40% chord'. */
+  const camberText = f => `${+(100 * f.shape.m).toFixed(1)}% camber at ${Math.round(100 * f.shape.p)}% chord`;
   function describe(f) {
-    const shape = f.camber ? `${f.camber}% camber at ${f.position * 10}% chord, ${f.thickness}% thick.` : `Symmetric, ${f.thickness}% thick.`;
+    const shape = f.camber ? `${camberText(f)}, ${f.thickness}% thick.` : `Symmetric, ${f.thickness}% thick.`;
     if (f.tunnel) return `${shape} Has wind-tunnel data.`;
-    if (f.thickness === thickest(f.camber, f.position) && f.thickness < MODEL.range.thickness[1]) return `${shape} No thicker with this camber.`;
-    if (f.camber && f.position !== 4 && !f.beyond) return `${shape} The tested sections have it at 40%.`;
+    if (f.thickness === thickest(f.camber, f.position, f.five) && f.thickness < (f.five ? MODEL.five : MODEL).range.thickness[1]) return `${shape} No thicker with this camber.`;
+    if (f.camber && f.position !== 4 && !f.beyond && !f.five) return `${shape} The tested sections have it at 40%.`;
     return shape;
   }
 
@@ -188,9 +190,9 @@
     drawNumber();
   }
 
-  function drawPolars() {
-    const { alpha, show } = state, main = selected(), order = inDrawingOrder();
-    const onScreen = name => !isPhone.matches || state.graph === name;
+  /** What each of the four graphs shows for some foils, as functions, because a phone needs only one of them. `main` is drawn on top.
+   *  The datasheet uses the same. */
+  function polarSpecs(order, main, { alpha, show }) {
     const look = f => ({ colour: f.colour, dashed: f.data.beyond, strong: f === main });
     const [angleOf, cl, cd, cm] = ['alpha', 'cl', 'cd', 'cm'].map(key => r => r[key]);
     /** The rows of a foil up to its stall, and the stall itself at the end. */
@@ -206,7 +208,7 @@
     const measured = tunnel.flatMap(d => d.points).filter(([a]) => a >= ALPHA.min && a <= ALPHA.max).map(([, lift]) => lift);
     const liftAxis = { ...Graph.axis([...all(cl), ...measured], 0.5, { min: -0.5, max: 1.5, most: 7 }), format: short(1) };
 
-    if (onScreen('lift')) {
+    function lift() {
       const { stall, after } = main.data.polar, { rows: computed } = main.data.curve;
       const zone = { left: stall.from, right: stall.to, bottom: 0.95 * stall.cl, top: 1.05 * stall.cl };
       const within = r => r.alpha >= ALPHA.min && r.alpha <= ALPHA.max;
@@ -216,30 +218,38 @@
       const tags = [];
       if (show.ideal) tags.push({ x: 0, y: main.data.flow.lift(0), dx: -8, dy: -6, anchor: 'end', text: 'no friction' });
       if (show.computed) tags.push({ x: ALPHA.max, y: before.points.at(-1)[1], dx: -4, dy: -8, anchor: 'end', text: 'as computed' });
-      graphs.lift.draw({
+      return {
         x: angleAxis, y: liftAxis,
         lines: [...(show.ideal ? [ideal] : []), ...(show.computed ? [before] : []), ...(stall.known ? [fallen] : []), ...lines(angleOf, cl)],
         marks: marks(angleOf, cl, ['good', 'close', 'stalled']), dots: tunnel, zones: show.stall && stall.known ? [zone] : [], tags,
-      });
+      };
     }
-    if (onScreen('drag')) {
+    function drag() {
       const most = Math.min(0.05, Math.max(0, ...all(cd)));
       const measuredDrag = tunnel.filter(d => d.name === '0012')
         .map(d => ({ colour: d.colour, points: MODEL.windTunnel.drag0012.map(([lift, drag]) => [drag, lift]) }));
-      graphs.drag.draw({
+      return {
         x: { ...Graph.axis([most], 0.005, { min: 0, max: 0.015, most: 5 }), format: short(4) }, y: liftAxis,
         lines: lines(cd, cl), marks: marks(cd, cl), dots: measuredDrag,
-      });
+      };
     }
-    if (onScreen('glide')) graphs.glide.draw({
-      x: angleAxis, y: { ...Graph.axis(all(glide), 25, { min: 0, max: 50, most: 6 }), min: 0 },
-      lines: lines(angleOf, glide), marks: marks(angleOf, glide),
-    });
-    if (onScreen('moment')) graphs.moment.draw({
-      x: angleAxis, y: { ...Graph.axis(all(cm), 0.05, { min: -0.05, max: 0.05, most: 6 }), format: short(2) },
-      lines: lines(angleOf, cm), marks: marks(angleOf, cm),
-    });
-    drawLegend(tunnel.map(d => d.name));
+    return {
+      tunnel, lift, drag,
+      glide: () => ({
+        x: angleAxis, y: { ...Graph.axis(all(glide), 25, { min: 0, max: 50, most: 6 }), min: 0 },
+        lines: lines(angleOf, glide), marks: marks(angleOf, glide),
+      }),
+      moment: () => ({
+        x: angleAxis, y: { ...Graph.axis(all(cm), 0.05, { min: -0.05, max: 0.05, most: 6 }), format: short(2) },
+        lines: lines(angleOf, cm), marks: marks(angleOf, cm),
+      }),
+    };
+  }
+
+  function drawPolars() {
+    const specs = polarSpecs(inDrawingOrder(), selected(), state);
+    for (const name of ['lift', 'drag', 'glide', 'moment']) if (!isPhone.matches || state.graph === name) graphs[name].draw(specs[name]());
+    drawLegend(specs.tunnel.map(d => d.name));
     drawKey();
   }
 
@@ -379,8 +389,11 @@
     const shown = DISPLAY[state.view] ? shownFoils() : state.foils.length ? [selected()] : [];           // a wing has one airfoil
     const names = [...new Set(shown.filter(f => f.data.beyond).map(f => f.data.name))];
     $('warning').hidden = !names.length;
+    const { last, series, seriesThickness: [thin, thick] } = MODEL.tested, ends = [];
+    if (names.some(name => name.length === 4)) ends.push(`ends at ${last}`);
+    if (names.some(name => name.length === 5)) ends.push(`covers ${series}${thin} to ${series}${thick} of the 5-digit sections`);
     if (names.length) $('warning').replaceChildren(node('i', { class: 'warn' }),
-      node('span', {}, node('b', {}, `NACA ${names.join(', ')}: ${WARNING}.`), ` Test data here ends at ${MODEL.tested.last}.`));
+      node('span', {}, node('b', {}, `NACA ${names.join(', ')}: ${WARNING}.`), ` Test data here ${ends.join(' and ')}.`));
   }
 
   $('add').addEventListener('click', () => {
@@ -421,12 +434,12 @@
   const updates = [slider($('alpha'), $('alpha-value'),
     { steps: span(ALPHA.min, ALPHA.max, ALPHA.step), get: () => state.alpha, set: setAlpha, show: degrees, read: plain })];
 
-  /** One row of the shape settings. `tested` marks where the wind-tunnel data ends. */
-  function lever(key, label, { steps, show, read }, tested) {
-    const range = node('input', { type: 'range', id: `lever-${key}` });
+  /** One row of the shape settings. `tested` marks where the wind-tunnel data ends, `five` says for which family the row is, if not for both. */
+  function lever(key, label, { steps, show, read }, tested, five) {
+    const range = node('input', { type: 'range', id: `lever-${five ? 'five-' : ''}${key}` });
     const value = node('input', { class: 'value', type: 'text', inputmode: 'decimal', 'aria-label': `${label}, typed` });
     const tick = node('span', { class: 'tick' }), track = node('div', { class: 'track' }, range, tick);
-    const row = node('div', { class: 'lever', id: `row-${key}` }, node('label', { for: range.id }, label), value, track);
+    const row = node('div', { class: 'lever', 'data-lever': key }, node('label', { for: range.id }, label), value, track);
     if (tested) {
       const share = steps.indexOf(tested) / (steps.length - 1);
       placeTick(tick, share, `tested to ${tested}%`);
@@ -436,6 +449,8 @@
     $('levers').append(row);
     const update = slider(range, value, { steps, show, read, get: () => selected().data[key], set: v => { $('air-note').textContent = ''; reshape({ [key]: v }); } });
     updates.push(() => {
+      row.hidden = five !== undefined && selected().data.five !== five;
+      if (row.hidden) return;
       update();
       const off = key === 'position' && !selected().data.camber;                 // no camber, no position
       range.disabled = value.disabled = off;
@@ -443,10 +458,15 @@
       if (off) value.value = '–';
     });
   }
-  const { camber, position, thickness } = MODEL.range, percent = v => `${v}%`, whole = text => Math.round(plain(text));
-  lever('camber', 'Camber', { steps: span(...camber, 1), show: percent, read: whole }, Math.floor(MODEL.tested.last / 1000));
-  lever('position', 'Camber position', { steps: span(...position, 1), show: v => `${10 * v}%`, read: text => Math.round(plain(text) / 10) });
-  lever('thickness', 'Thickness', { steps: span(...thickness, 1), show: percent, read: whole }, MODEL.tested.thickness[1]);
+  const percent = v => `${v}%`, whole = text => Math.round(plain(text));
+  const { camber, position, thickness } = MODEL.range, digits = MODEL.five.range;
+  lever('camber', 'Camber', { steps: span(...camber, 1), show: percent, read: whole }, Math.floor(MODEL.tested.last / 1000), false);
+  lever('position', 'Camber position', { steps: span(...position, 1), show: v => `${10 * v}%`, read: text => Math.round(plain(text) / 10) }, 0, false);
+  lever('thickness', 'Thickness', { steps: span(...thickness, 1), show: percent, read: whole }, MODEL.tested.thickness[1], false);
+  // With five digits the first one times 0.15 is the design lift, and the second times 5% is where the camber is highest.
+  lever('camber', 'Design lift', { steps: span(...digits.camber, 1), show: v => fixed(0.15 * v, 2), read: text => Math.round(plain(text) / 0.15) }, 0, true);
+  lever('position', 'Camber position', { steps: span(...digits.position, 1), show: v => `${5 * v}%`, read: text => Math.round(plain(text) / 5) }, 0, true);
+  lever('thickness', 'Thickness', { steps: span(...digits.thickness, 1), show: percent, read: whole }, MODEL.tested.seriesThickness[1], true);
   lever('re', 'Reynolds number', {
     steps: RE_STEPS, show: reText,
     read: text => {                                           // 3, 3m, 3 million, 500k and 500000 all work
@@ -461,8 +481,10 @@
   field.addEventListener('focus', () => field.select());
   field.addEventListener('input', () => {
     field.value = field.value.replace(/\D/g, '').slice(0, 5);
-    const shape = field.value.length < 4 ? null : readNumber(field.value), wrong = Boolean(shape && shape.error);
+    const half = /^[1-4][2-5]0[0-3]$/.test(field.value);      // 2301 on the way to 23012. As a 4-digit number it would be far too thin
+    const shape = field.value.length < 4 || half ? null : readNumber(field.value), wrong = Boolean(shape && shape.error);
     field.toggleAttribute('aria-invalid', wrong);
+    if (half) $('naca-note').textContent = 'One more digit, like 23012.';
     if (wrong) $('naca-note').textContent = shape.error;
     else if (shape) {
       reshape(shape);
@@ -473,16 +495,17 @@
   field.addEventListener('blur', () => { field.removeAttribute('aria-invalid'); changed(); });
 
   const example = name => node('option', { value: name }, NOTES[name] ? `${name}, ${NOTES[name]}` : name);
-  const testedNames = [...new Set([...Object.keys(MODEL.windTunnel.summary), '0012'])].sort();
+  const testedNames = [...new Set([...Object.keys(MODEL.windTunnel.summary), '0012'])].sort(), withDigits = n => testedNames.filter(name => name.length === n);
   $('known').append(node('option', { value: '' }, 'Examples'),
-    node('optgroup', { label: 'With wind-tunnel data' }, ...testedNames.map(example)),
-    node('optgroup', { label: `Beyond ${MODEL.tested.last}, calculated only` }, ...BEYOND_EXAMPLES.map(example)));
+    node('optgroup', { label: 'With wind-tunnel data' }, ...withDigits(4).map(example)),
+    node('optgroup', { label: 'The same with five digits' }, ...withDigits(5).map(example)),
+    node('optgroup', { label: 'Past the test data, calculated only' }, ...BEYOND_EXAMPLES.map(example)));
   $('known').addEventListener('change', () => { reshape(readNumber($('known').value)); $('known').value = ''; });
 
   function drawNumber() {
     if (!state.foils.length) {
       if (document.activeElement !== field) field.value = '';
-      if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = 'Type four digits, or pick one from Examples.';
+      if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = 'Type four or five digits, or pick one from Examples.';
       return;
     }
     if (document.activeElement !== field) field.value = selected().data.name;
@@ -596,6 +619,24 @@
   const hangar = new Hangar(lab), wingTab = new WingTab(lab, hangar), flyTab = new FlyTab(lab, hangar), findTab = new FindTab(lab, hangar);
 
   // ================================================================ export
+  /** The selected foil on one page of A4. On the Wing and the Simulate tab it also says what the aircraft does with it. */
+  function makeDatasheet() {
+    const main = selected(), f = main.data, { chord, altitude } = state.air, speed = 3.6 * Air.speed(f.re, chord, altitude), entry = { ...main, colour: 0 };
+    const height = altitude ? `at ${Math.round(altitude)} m` : 'at sea level';
+    let aircraft = '';
+    if (['wing', 'fly'].includes(state.view)) {
+      const { name, mass, span: b, speed: v } = state.aircraft, craft = hangar.craft(), { stall, sweep } = craft, level = craft.level(v / 3.6), kmh = s => `${Math.round(3.6 * s)} km/h`;
+      aircraft = `On ${name && name !== AIRCRAFT[0].name ? `the ${name}` : 'an aircraft'} with ${figures(mass)} kg and ${+b.toFixed(2)} m of span: stall speed ${kmh(stall.speed)}, best glide ${fixed(sweep.glide.glide, 1)} to 1 at ${kmh(sweep.glide.speed)}`
+        + `${level ? `, ${figures(level.power / 1000)} kW in the air at ${kmh(v / 3.6)}` : ''}.`;
+    }
+    return datasheet({
+      foil: f, words: describe(f), aircraft, specs: polarSpecs([entry], entry, { alpha: state.alpha, show: { tunnel: true, stall: true } }),
+      warning: f.beyond ? `${WARNING[0].toUpperCase()}${WARNING.slice(1)}.` : '', notes: MODEL.trust.sheet[f.five ? 'five' : 'four'],
+      air: `${figures(speed)} km/h with a chord of ${+chord.toFixed(3)} m ${height}, Mach ${fixed(speed / 3.6 / Air.at(altitude).sound, 2)}`,
+      date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+      portfolio: document.querySelector('footer a').href, hash: new URL(link()).hash,
+    }).blob();
+  }
   $('open-export').addEventListener('click', () => {
     const f = selected().data, foils = shownFoils().map(o => o.data), name = `naca${f.name}`;
     const chord = node('input', { type: 'number', min: '1', value: '1000', 'aria-label': 'Chord in millimetres' });
@@ -612,7 +653,8 @@
       fly: () => state.fly ? [item('This simulation', [`Twenty rows for every second, ${flyTab.run.rows.length} in all. For Excel or Python.`],
         { Save: () => save(Files.run(flyTab.run.rows, flyTab.flying), `${name}_simulation.csv`), Copy: () => copy(Files.run(flyTab.run.rows, flyTab.flying, '\t')) })] : [],
     }[state.view];
-    $('exports').replaceChildren(...(own ? own() : []),
+    $('exports').replaceChildren(
+      item('Datasheet', ['One page of A4 with the shape, the graphs, a table and the limits, as a PDF.'], { Save: () => save(makeDatasheet(), `${name}_datasheet.pdf`) }), ...(own ? own() : []),
       item('Outline for XFLR5 and XFOIL', ['The .dat file. Open this one first.'],
         { Save: () => save(Files.outline(f), `${name}.dat`), Copy: () => copy(Files.outline(f)) }),
       item('Polar for XFLR5', [`At Reynolds ${reText(f.re)}. In XFLR5: Polars, Import XFoil Polar.`],
@@ -641,7 +683,7 @@
     if (accuracyDrawn) return;
     accuracyDrawn = true;
     const { trust, windTunnel } = MODEL;
-    $('trust-intro').textContent = trust.intro; $('trust-beyond').textContent = trust.beyond;
+    $('trust-intro').textContent = trust.intro; $('trust-five').textContent = trust.five; $('trust-beyond').textContent = trust.beyond;
     $('cap-measured').textContent = trust.pressureCaption; $('cap-clmax').textContent = trust.clmaxCaption;
     for (const [host, facts] of [['facts', trust.facts], ['flight-facts', trust.flight]]) {
       $(host).replaceChildren(...facts.map(([value, text]) => node('div', {}, node('dt', {}, value), node('dd', {}, text))));

@@ -1,0 +1,15 @@
+{
+  "flow_cl_mean_error": 0.0010181,
+  "flow_cl_max_error": 0.0076311,
+  "test_airfoils": 27.0,
+  "test_cl_mae": 0.0063749,
+  "test_cd_mape": 1.7294,
+  "alpha0_mae": 0.17002,
+  "alpha0_mae_xfoil": 0.17663,
+  "slope_mape": 9.8898,
+  "slope_mape_xfoil": 9.7711,
+  "clmax_mape": 15.402,
+  "clmax_mape_xfoil": 15.514,
+  "stall_angle_mae": 0.855,
+  "stall_clmax_mape": 2.2027
+}

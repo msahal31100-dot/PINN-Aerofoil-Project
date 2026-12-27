@@ -174,5 +174,7 @@
     return { min: Math.floor(low / step + 1e-6) * step, max: Math.ceil(high / step - 1e-6) * step, step };
   };
 
+  Graph.ticks = ticks;
+
   root.Graph = Graph;
 })(window);

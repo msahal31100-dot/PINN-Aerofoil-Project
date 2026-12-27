@@ -1,0 +1,2 @@
+model,cl_r2,cl_mae,cl_max,cd_r2,cd_mae,cd_max,cd_mape_%,cm_r2,cm_mae,cm_max
+PINN + viscous network,0.99916,0.00637,0.72118,0.97839,0.00067,0.10581,1.72942,0.99113,0.00081,0.04756

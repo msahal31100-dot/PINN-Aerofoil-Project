@@ -59,6 +59,8 @@ class Family:
     def polars_file(self) -> Path: return config.DATA_DIR / f"{self.prefix}xfoil_polars.csv.gz"
     @property
     def log_file(self) -> Path: return config.DATA_DIR / f"{self.prefix}xfoil_run_log.csv"
+    @property
+    def tunnel_file(self) -> Path: return config.WIND_TUNNEL_DIR / f"naca_{self.key.replace('four', '4').replace('five', '5')}digit_summary.csv"
     def model_file(self, name) -> Path: return config.MODELS_DIR / f"{self.prefix}{name}.pt"
     def result_file(self, name) -> Path: return config.RESULTS_DIR / f"{self.prefix}{name}.csv"
 

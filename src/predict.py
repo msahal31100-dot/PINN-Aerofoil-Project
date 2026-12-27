@@ -27,7 +27,7 @@ from src.viscous_net import ViscousNet
 
 NOT_TESTED = "calculated / extrapolated numbers, not actual test data. "
 TESTS_END = {FOUR: f"The wind-tunnel data here ends at NACA {config.LAST_TESTED}.",
-             FIVE: f"Of the 5-digit sections, the wind-tunnel data here covers NACA {config.TESTED_FIVE}06 to {config.TESTED_FIVE}24."}
+             FIVE: f"Of the 5-digit sections, the wind-tunnel data here covers NACA {config.TESTED_FIVE}12 to {config.TESTED_FIVE}24."}
 
 
 def load_viscous_net(family=FOUR):

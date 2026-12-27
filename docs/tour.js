@@ -15,7 +15,7 @@
 
   const GREETING = {
     title: 'Welcome to the NACA airfoil lab',
-    text: 'An airfoil is the shape you see when you slice through a wing. Here you can try nearly 1,900 of them, '
+    text: 'An airfoil is the shape you see when you slice through a wing. Here you can try more than 2,200 of them, '
       + 'see the air around them, put them on an aircraft and fly it into a stall or a gust.',
     note: 'A quick tour takes about a minute.',
   };
@@ -28,7 +28,7 @@
   const STEPS = [
     {
       view: 'polars', target: '#number', also: '#stage', title: 'Pick an airfoil',
-      text: 'Type a four-digit NACA number. 2412 is curved by 2%, most of all at 40% of its length, and 12% thick.',
+      text: 'Type a NACA number. 2412 is curved by 2%, most of all at 40% of its length, and 12% thick.',
       note: 'Try 2412, or choose one from Examples.',
     },
     {
@@ -53,7 +53,7 @@
       view: 'point', target: '#levers', room: 6, also: '#outline, #flow-picture, #warning', title: 'Shape it yourself',
       text: 'The sliders bend and thicken the wing. On the amber part there is no test data to compare with, so those numbers are calculated only.',
       note: 'Pull Thickness into the amber.',
-      onPhone: { target: '#row-thickness', also: '#flow-picture, #warning' },
+      onPhone: { target: '[data-lever="thickness"]:not([hidden])', also: '#flow-picture, #warning' },
     },
     {
       view: 'fly', target: '#stage', also: 'header', title: 'Fly it',
