@@ -227,6 +227,11 @@ dd { margin: 0; }
 #limits li { padding: 3px 0; }
 .credit { margin-top: 28px !important; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); }
 
+/* ================================================================ the signature */
+footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; padding: 11px 16px 9px; border-top: 1px solid var(--line); background: var(--panel); font-size: 15px; line-height: 1.25; white-space: nowrap; }
+footer svg { display: block; width: 0; min-width: 100%; margin-top: 1px; fill: var(--accent); }        /* as long as the name */
+footer a { margin: -10px 0; padding: 10px 0; color: var(--accent); text-underline-offset: 3px; }
+
 /* ================================================================ export */
 dialog { width: min(600px, 100vw - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
 dialog::backdrop { background: rgb(20 28 33 / 0.45); }
@@ -278,17 +283,26 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
 
 /* ================================================================ wide screens: no scrolling */
 @media (min-width: 1080px) {
-  body { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) 312px; height: 100dvh; min-height: 600px; }
+  body { display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 312px; height: 100dvh; min-height: 600px; }
   header { grid-column: 1 / -1; }
   #stage { grid-area: 2 / 1 / span 2; }
-  #foils { grid-area: 4 / 1; }
+  #foils { grid-area: 4 / 1 / span 2; }
+  .blank #stage { grid-row-end: span 4; }
   #number { grid-area: 2 / 2; border-left: 1px solid var(--line); }
   #settings { grid-area: 3 / 2 / span 2; overflow-y: auto; border-left: 1px solid var(--line); }
   #number-sample { display: none; }                                     /* the drawing under it has the colour */
   .sheet { max-height: 29dvh; overflow-y: auto; }                       /* no sticky header: in Safari the rows then ignore clicks */
   .sheet .end { padding-right: 14px; }                                  /* room for the scroll bar */
+  footer { grid-area: 5 / 2; border-left: 1px solid var(--line); }
+  [data-view="find"] footer, [data-view="accuracy"] footer { grid-column: 1 / -1; padding-left: calc(100% - 296px); border-left: 0; }
   #find, #accuracy { grid-area: 2 / 1 / span 3 / span 2; overflow-y: auto; }
   #find { display: grid; grid-template-columns: 340px minmax(0, 760px); gap: 48px; padding: 28px 32px; }
+}
+
+/* ================================================================ tablets and phones */
+@media (max-width: 1079px) {
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  footer { margin-top: auto; }                                          /* at the bottom of the window even if the page is short */
 }
 
 /* ================================================================ tablets */
@@ -298,6 +312,7 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
   #number .number { max-width: 460px; }
   #settings { columns: 2; column-gap: 40px; padding-top: 14px; border-top: 1px solid var(--line); }
   #settings > * { break-inside: avoid; }
+  footer { justify-content: flex-start; column-gap: 32px; }
   #find form { max-width: 460px; }
   .matches { margin-top: 24px; }
 }

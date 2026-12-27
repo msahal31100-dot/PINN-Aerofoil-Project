@@ -6,7 +6,7 @@
 <meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-view="polars">
 <noscript>
@@ -149,8 +149,14 @@
   <p id="trust-beyond"></p>
   <h2>What it cannot do</h2>
   <ul id="limits"></ul>
-  <p class="credit">Built by Mohammed Sahal Shaikh. The flow and the pressure come from a physics-informed neural network that solves ideal flow. Lift, drag and moment add a second network trained on XFoil. Both run in your browser. The layout follows XFLR5.</p>
+  <p class="credit">The flow and the pressure come from a physics-informed neural network that solves ideal flow. Lift, drag and moment add a second network trained on XFoil. Both run in your browser. The layout follows XFLR5.</p>
 </section>
+
+<!-- The signature, at the bottom of every tab. The stroke under the name is a very thin NACA 4402. -->
+<footer>
+  <p>Mohammed Sahal Shaikh <svg viewBox="0 0 160 9" aria-hidden="true"><path d="M0 8.5C30-2.5 96-1.5 160 8.5C95 .7 34 3.8 0 8.5Z"/></svg></p>
+  <a href="https://msahal31100-dot.github.io/portfolio/" target="_blank" rel="noopener">See my portfolio</a>
+</footer>
 
 <dialog id="export" aria-labelledby="export-title">
   <form method="dialog"><h2 id="export-title">Export</h2><button aria-label="Close">×</button></form>
@@ -178,13 +184,13 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=5"></script>
-<script src="engine.js?v=5"></script>
-<script src="foil.js?v=5"></script>
-<script src="graph.js?v=5"></script>
-<script src="flowview.js?v=5"></script>
-<script src="files.js?v=5"></script>
-<script src="tour.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="model.js?v=6"></script>
+<script src="engine.js?v=6"></script>
+<script src="foil.js?v=6"></script>
+<script src="graph.js?v=6"></script>
+<script src="flowview.js?v=6"></script>
+<script src="files.js?v=6"></script>
+<script src="tour.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
