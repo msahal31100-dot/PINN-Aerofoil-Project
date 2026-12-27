@@ -6,7 +6,7 @@
 <meta name="description" content="Polars, pressure and flow of NACA airfoils, whole wings, and flights over time: stall, gusts, engine failure. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body data-view="polars">
 <noscript>
@@ -232,10 +232,26 @@
 </section>
 
 <!-- The signature, at the bottom of every tab. The stroke under the name is a very thin NACA 4402. -->
+<!-- The signature, and the contact card behind its button. My contact details are only here. -->
 <footer>
-  <p>Mohammed Sahal Shaikh <svg viewBox="0 0 160 9" aria-hidden="true"><path d="M0 8.5C30-2.5 96-1.5 160 8.5C95 .7 34 3.8 0 8.5Z"/></svg></p>
-  <a href="https://msahal31100-dot.github.io/portfolio/" target="_blank" rel="noopener">See my portfolio</a>
+  <div>
+    <p>Mohammed Sahal Shaikh <svg viewBox="0 0 160 9" aria-hidden="true"><path id="pen" d="M0 8.5C30-2.5 96-1.5 160 8.5C95 .7 34 3.8 0 8.5Z"/></svg></p>
+    <a href="https://msahal31100-dot.github.io/portfolio/" target="_blank" rel="noopener">See my portfolio</a>
+  </div>
+  <button type="button" id="contact-open" aria-haspopup="dialog">Contact me</button>
 </footer>
+
+<dialog id="contact" aria-label="Contact Mohammed Sahal Shaikh">
+  <form method="dialog"><h2>Mohammed Sahal Shaikh <svg viewBox="0 0 160 9" aria-hidden="true"><use href="#pen"/></svg></h2><button aria-label="Close">×</button></form>
+  <p>Mechanical engineer in Gauteng, South Africa. Have a question or want to work together?</p>
+  <a class="main" id="contact-mail" href="mailto:msahal311@gmail.com" autofocus>Write an email</a>
+  <ul>
+    <li><span>Email</span> <b id="contact-address">msahal311@gmail.com</b> <button type="button" class="link" id="contact-copy" aria-live="polite">Copy</button></li>
+    <li><span>Phone</span> <a href="tel:+27814767230">+27 81 476 7230</a></li>
+    <li><span>LinkedIn</span> <a href="https://www.linkedin.com/in/mohammed-shaikh-8a6007203" target="_blank" rel="noopener">Open my profile</a></li>
+    <li><span>Portfolio</span> <a href="https://msahal31100-dot.github.io/portfolio/" target="_blank" rel="noopener">Projects, thesis and CV</a></li>
+  </ul>
+</dialog>
 
 <dialog id="naming" aria-labelledby="naming-title">
   <form method="dialog"><h2 id="naming-title">Save this scenario</h2><button aria-label="Close">×</button></form>
@@ -271,23 +287,23 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=10"></script>
-<script src="engine.js?v=10"></script>
-<script src="foil.js?v=10"></script>
-<script src="air.js?v=10"></script>
-<script src="wing.js?v=10"></script>
-<script src="flight.js?v=10"></script>
-<script src="scenarios.js?v=10"></script>
-<script src="page.js?v=10"></script>
-<script src="graph.js?v=10"></script>
-<script src="flowview.js?v=10"></script>
-<script src="files.js?v=10"></script>
-<script src="pdf.js?v=10"></script>
-<script src="datasheet.js?v=10"></script>
-<script src="aircraft.js?v=10"></script>
-<script src="simulate.js?v=10"></script>
-<script src="find.js?v=10"></script>
-<script src="tour.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="model.js?v=11"></script>
+<script src="engine.js?v=11"></script>
+<script src="foil.js?v=11"></script>
+<script src="air.js?v=11"></script>
+<script src="wing.js?v=11"></script>
+<script src="flight.js?v=11"></script>
+<script src="scenarios.js?v=11"></script>
+<script src="page.js?v=11"></script>
+<script src="graph.js?v=11"></script>
+<script src="flowview.js?v=11"></script>
+<script src="files.js?v=11"></script>
+<script src="pdf.js?v=11"></script>
+<script src="datasheet.js?v=11"></script>
+<script src="aircraft.js?v=11"></script>
+<script src="simulate.js?v=11"></script>
+<script src="find.js?v=11"></script>
+<script src="tour.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

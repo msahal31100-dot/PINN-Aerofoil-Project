@@ -178,7 +178,7 @@ td, tbody th { height: var(--row); padding: 0 8px; border-top: 1px solid var(--g
 
 /* ================================================================ the number, the shape, the display */
 #number { padding: 14px 16px 0; background: var(--panel); }
-#settings { padding: 0 16px 14px; background: var(--panel); }
+#settings { padding: 0 16px 8px; background: var(--panel); }
 .number { display: flex; align-items: center; gap: 8px; }
 .number label { font-size: 20px; font-weight: 600; }
 #naca { width: 4.1em; min-height: 44px; font-size: 24px; font-weight: 600; letter-spacing: 0.04em; }
@@ -332,13 +332,28 @@ dd { margin: 0; }
 #limits li { padding: 3px 0; }
 .credit { margin-top: 28px !important; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); }
 
-/* ================================================================ the signature */
-footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; padding: 11px 16px 9px; border-top: 1px solid var(--line); background: var(--panel); font-size: 15px; line-height: 1.25; white-space: nowrap; }
-footer svg { display: block; width: 0; min-width: 100%; margin-top: 1px; fill: var(--accent); }        /* as long as the name */
-footer a { margin: -10px 0; padding: 10px 0; color: var(--accent); text-underline-offset: 3px; }
+/* ================================================================ the signature and the contact card */
+footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px 6px; border-top: 1px solid var(--line); background: var(--panel); font-size: 15px; line-height: 1.2; white-space: nowrap; }
+footer svg, #contact svg { display: block; width: 0; min-width: 100%; margin-top: -2px; fill: var(--accent); }        /* as long as the name */
+footer a, #contact li a { color: var(--accent); text-underline-offset: 3px; }
+footer a { display: inline-block; margin: -10px 0; padding: 10px 0; }
+footer button { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#contact { width: min(360px, 100vw - 24px); }
+#contact form { align-items: flex-start; }
+#contact form button { margin-top: -6px; }
+#contact > p { margin-top: 10px; color: var(--soft); }
+#contact .main { display: flex; align-items: center; justify-content: center; margin: 14px 0 12px; border-radius: 6px; text-decoration: none; }
+#contact ul { padding: 0; list-style: none; }
+#contact li { display: grid; grid-template-columns: 4.6em 1fr auto; align-items: center; min-height: 44px; border-top: 1px solid var(--line); }
+#contact li span { color: var(--soft); }
+#contact li a { padding: 10px 0; }
+#contact b { font-weight: 400; user-select: all; -webkit-user-select: all; }
+#contact li button { min-height: 44px; padding-left: 12px; }
+
+@media (min-width: 760px) and (min-height: 460px) { #contact { margin: auto 12px 68px auto; } }       /* right above the button that opens it */
 
 /* ================================================================ export */
-dialog { width: min(600px, 100vw - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
+dialog { width: min(600px, 100vw - 24px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
 dialog::backdrop { background: rgb(20 28 33 / 0.45); }
 dialog form { display: flex; align-items: center; justify-content: space-between; }
 dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; background: none; font-size: 24px; }
@@ -454,7 +469,6 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
   #number .number { max-width: 460px; }
   #settings { columns: 2; column-gap: 40px; padding-top: 14px; border-top: 1px solid var(--line); }
   #settings > * { break-inside: avoid; }
-  footer { justify-content: flex-start; column-gap: 32px; }
   #find form { max-width: 460px; }
   .found { padding-top: 24px; }
 }
@@ -462,6 +476,7 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
 /* ================================================================ phones */
 @media (max-width: 759px) {
   body { --picture: clamp(140px, 22dvh, 210px); }
+  #contact { margin-bottom: 12px; }                                     /* near the thumb */
   header { padding: 4px 6px 0 14px; }
   nav { order: 3; width: 100%; margin: 0 -8px; }
   nav button { flex: auto; min-height: 44px; padding: 2px 6px 0; white-space: nowrap; }
@@ -534,6 +549,9 @@ dialog form button { width: 40px; margin-right: -10px; padding: 0; border: 0; ba
 @media (max-width: 359px) {
   nav button, .picker button { padding-inline: 3px; font-size: 15px; }
   .moment { display: none; }
+  #contact { width: calc(100vw - 12px); margin-bottom: 6px; padding: 14px 12px; }
+  #contact li { grid-template-columns: 4.2em 1fr auto; }
+  #contact li button { padding-left: 6px; }
 }
 @media (max-width: 759px) and (min-height: 540px) {
   #stage { position: sticky; top: 0; z-index: 2; }

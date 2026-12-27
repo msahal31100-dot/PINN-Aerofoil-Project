@@ -284,6 +284,7 @@ Commit and push the portfolio, and a minute later the new page is live.
 | colours and layout | the variables at the top of `docs/style.css` |
 | graphs, flow picture, export formats | `docs/graph.js`, `docs/flowview.js`, `docs/files.js` |
 | the PDF datasheet | `docs/datasheet.js` |
+| my contact details | the contact card in `docs/index.html` |
 | what makes a family of airfoils | `src/families.py`, and `makeShape()` in `docs/engine.js` |
 | the greeting and the tour | `GREETING` and `STEPS` at the top of `docs/tour.js` |
 

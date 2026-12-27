@@ -17,7 +17,8 @@ from pathlib import Path
 from src import config
 
 ESBUILD = "esbuild@0.25"
-PORTFOLIO = "https://msahal31100-dot.github.io/portfolio/"        # in the signature, the only address the page may point to
+PORTFOLIO = "https://msahal31100-dot.github.io/portfolio/"
+ALLOWED = (PORTFOLIO, "https://www.linkedin.com/in/", "mailto:", "tel:")        # what the signature and the contact card point to. Never the code
 FONT_CREDIT = "/* Font: Source Sans 3, (c) 2023 Adobe, SIL Open Font License 1.1, https://openfontlicense.org */"
 
 
@@ -58,7 +59,8 @@ def build():
     page = tags.sub(lambda _: f"<script>{script}</script>\n", page)
 
     rest = page.replace(f'href="{PORTFOLIO}"', "")
-    left = re.findall(r'(?:src|href)="(?!data:|#)[^"]*"', rest.replace(script, "")) + re.findall(r"src/\w+\.py|github\.\w+", rest)
+    links = re.findall(r'(?:src|href)="(?!data:|#)([^"]*)"', rest.replace(script, ""))
+    left = [link for link in links if not link.startswith(ALLOWED)] + re.findall(r"src/\w+\.py|github\.\w+", rest)
     if left or page.count("<script>") != 1:
         raise SystemExit(f"The page still points somewhere else: {left}")
     return page

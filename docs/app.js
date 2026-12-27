@@ -618,6 +618,28 @@
   };
   const hangar = new Hangar(lab), wingTab = new WingTab(lab, hangar), flyTab = new FlyTab(lab, hangar), findTab = new FindTab(lab, hangar);
 
+  // ================================================================ contact
+  const PORTFOLIO = document.querySelector('footer a').href, contact = $('contact'), address = $('contact-address').textContent;
+
+  $('contact-open').addEventListener('click', () => {
+    // The email brings a link to what is on the screen, so that a question about a number can be looked up. A blank page has nothing to show.
+    const seen = `\r\n\r\n\r\nWhat I was looking at: ${PORTFOLIO}airfoil-lab/${new URL(link()).hash}`;
+    $('contact-mail').href = `mailto:${address}?subject=${encodeURIComponent('NACA airfoil lab')}${state.foils.length ? `&body=${encodeURIComponent(seen)}` : ''}`;
+    contact.showModal();
+  });
+  contact.addEventListener('click', e => {                     // a press next to the card closes it
+    const { left, right, top, bottom } = contact.getBoundingClientRect();
+    if (e.target === contact && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom)) contact.close();
+  });
+  $('contact-copy').addEventListener('click', async () => {
+    const button = $('contact-copy');
+    try {
+      await navigator.clipboard.writeText(address);
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    } catch (_) { getSelection().selectAllChildren($('contact-address')); }            // not allowed here, so it is marked at least
+  });
+
   // ================================================================ export
   /** The selected foil on one page of A4. On the Wing and the Simulate tab it also says what the aircraft does with it. */
   function makeDatasheet() {
@@ -634,7 +656,7 @@
       warning: f.beyond ? `${WARNING[0].toUpperCase()}${WARNING.slice(1)}.` : '', notes: MODEL.trust.sheet[f.five ? 'five' : 'four'],
       air: `${figures(speed)} km/h with a chord of ${+chord.toFixed(3)} m ${height}, Mach ${fixed(speed / 3.6 / Air.at(altitude).sound, 2)}`,
       date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-      portfolio: document.querySelector('footer a').href, hash: new URL(link()).hash,
+      portfolio: PORTFOLIO, hash: new URL(link()).hash,
     }).blob();
   }
   $('open-export').addEventListener('click', () => {
