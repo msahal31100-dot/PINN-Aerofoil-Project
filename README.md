@@ -12,8 +12,11 @@ download this repository and open `docs/index.html`. Nothing to install. It open
 - **Polars** compares up to six foils: lift, drag, lift/drag and moment. The line above the graphs has the numbers people look for
   first: best lift/drag, lowest drag, stall and zero lift. Drag along a graph to change the angle of attack.
 - **Speed, chord and altitude** can take the place of the Reynolds number. The page then says what a metre of wing lifts in kilograms.
-- **Operating point** shows the flow, the surface pressure, and where the air breaks away near the stall.
-- **Find a foil** goes the other way, from weight and speed to the sections that need the least drag.
+- **Flow** shows the air around the foil, the surface pressure, and where the air breaks away near the stall.
+- **Find** goes the other way, from weight and speed to the sections that need the least drag, with a map of all of them.
+- **Wing** puts the foil on a whole aircraft: stall speed, best glide, power, and where along the span the stall begins.
+- **Simulate** flies that aircraft through a stall, an engine failure, a gust or a scenario you make up, or rocks the section in a wind tunnel.
+  Scenarios can be saved, and shared as a link.
 - **Accuracy** says how close all this is to a wind tunnel, and where it is not.
 - **Export** saves the outline and the polar for XFLR5, points for CAD, a table, and the picture.
 - **?** is a tour of about a minute. It also greets everyone who opens the page for the first time.
@@ -72,7 +75,7 @@ point, so the 51 test airfoils are completely new to the network.
 <!-- /models -->
 
 Starting from the PINN's lift helps the viscous network a little, and only with enough training airfoils
-([experiment](HOW_IT_WORKS.md#8-questions-worth-being-ready-for)). What the PINN mainly adds is the flow and the pressure.
+([experiment](HOW_IT_WORKS.md#10-questions-worth-being-ready-for)). What the PINN mainly adds is the flow and the pressure.
 
 The same network, split at NACA 4424 and by distance from stall, where XFoil itself becomes unsure:
 
@@ -128,6 +131,23 @@ Surface pressure is where the flow PINN shows its worth. Compare the line with t
 
 Sources are in [`data/wind_tunnel/SOURCES.md`](data/wind_tunnel/SOURCES.md).
 
+### The wing and the simulation
+
+From `python -m src.check_flight`. Three Cessnas have a NACA 2412 wing and a handbook with a stall speed (flaps up, full weight):
+
+<!-- flight -->
+| | This page | Compared with |
+| --- | ---: | ---: |
+| Stall speed, Cessna 152 | 46.0 knots | 48 knots, handbook |
+| Stall speed, Cessna 172 | 54.2 knots | 53 knots, handbook |
+| Stall speed, Cessna 182 | 59.5 knots | 54 knots, handbook |
+| Gust of 7.62 m/s at 45 m/s, load factor | 1.94 | 1.97, certification formula |
+| Gust of 7.62 m/s at 55 m/s, load factor | 2.16 | 2.19, certification formula |
+| Gust of 7.62 m/s at 65 m/s, load factor | 2.36 | 2.41, certification formula |
+| Slow swing of height and speed at 55 m/s | 24.7 s | 24.9 s, Lanchester's formula |
+| Glide with the engine off at 40 m/s | 12.9 to 1 | 12.8 to 1, from the drag in level flight |
+<!-- /flight -->
+
 ### Speed
 
 <!-- speed -->
@@ -161,7 +181,7 @@ Sources are in [`data/wind_tunnel/SOURCES.md`](data/wind_tunnel/SOURCES.md).
   tests were done at Re = 6 and 9 million on sections 6 to 24% thick. The estimate is less sure below 1 million and a guess for thicker sections.
   Past the stall the numbers follow a flat plate and are only a rough guide.
 - **Low speed only.** No compressibility, so stay below about Mach 0.3.
-- **2D only.** A real wing loses lift and gains drag at its tips.
+- **Wings are straight.** No sweep, flaps, fuselage or propeller wash. The aircraft climbs, dives and pitches, but it never rolls or spins, and a real stall is rougher.
 - **Smooth surfaces.** XFoil was run with natural transition (Ncrit = 9). Dirt, rivets and rain add drag.
 - **Inside the trained range only:** camber 0 to 9%, camber position 20 to 70%, thickness 6 to 40%,
   Re 0.2 to 10 million, -8 to 18 degrees. Thick sections with much camber at 20% are left out, 9227 for example: their lower
@@ -195,7 +215,8 @@ The trained networks are in `models/`, so this is only needed after changing som
 | 4. Train the viscous network | `python -m src.train_viscous --baselines` | 15 min |
 | 5. Check it | `python -m src.validate` | 1 min |
 | 6. Update the web page | `python -m src.export_web` | seconds |
-| 7. Pack the page for the website (needs [Node.js](https://nodejs.org)) | `python -m src.build_page` | seconds |
+| 7. Check the wing and the flight (needs [Node.js](https://nodejs.org)), then step 6 again | `python -m src.check_flight` | seconds |
+| 8. Pack the page for the website (needs Node.js) | `python -m src.build_page` | seconds |
 
 Step 2 only runs what is not saved in `data/` yet, so after changing the airfoils it fills in the new ones (`--fresh` starts from
 nothing). To try a step without touching the trained networks, add `--limit 5` to step 2 or `--quick` to step 3 or 4. No XFoil
@@ -214,7 +235,7 @@ export LD_PRELOAD=$PWD/nofpe.so
 
 ### Put the page online
 
-The page lives in the public portfolio repository, so this one can be private. After a change in `docs/`, step 7 packs the
+The page lives in the public portfolio repository, so this one can be private. After a change in `docs/`, step 8 packs the
 page into one file without comments or readable code, straight into a copy of the portfolio next to this folder:
 
 ```bash
@@ -233,11 +254,14 @@ Commit and push the portfolio, and a minute later the new page is live.
 | the stall estimate | `src/stall.py`, and `stall()` in `docs/engine.js` |
 | where the warning starts | `LAST_TESTED` and `TESTED_THICKNESS` in `src/config.py`, then step 6 |
 | Reynolds steps, examples, wording on the page | the settings at the top of `docs/app.js` |
+| the ready-made aircraft and scenarios | `docs/scenarios.js` |
+| how the wing and the flight are worked out | `docs/wing.js` and `docs/flight.js`, then step 7 |
+| what can happen in a scenario, and the graphs to choose from | `KINDS` and `CHANNELS` in `docs/simulate.js` |
 | colours and layout | the variables at the top of `docs/style.css` |
 | graphs, flow picture, export formats | `docs/graph.js`, `docs/flowview.js`, `docs/files.js` |
 | the greeting and the tour | `GREETING` and `STEPS` at the top of `docs/tour.js` |
 
-After training again, run steps 5 to 7, then `python -m pytest`. One test runs the page's JavaScript next to the
+After training again, run steps 5 to 8, then `python -m pytest`. One test runs the page's JavaScript next to the
 Python code and fails if they disagree.
 
 ## Folders
@@ -248,7 +272,7 @@ models/      trained weights
 data/        the airfoil set, XFoil results, wind-tunnel measurements
 results/     accuracy tables, written by the scripts
 figures/     figures used in this README
-docs/        the web page, readable. Step 7 makes the published one from it
+docs/        the web page, readable. Step 8 makes the published one from it
 tests/       python -m pytest
 notebooks/   training on Google Colab
 ```
@@ -257,6 +281,8 @@ notebooks/   training on Google Colab
 
 - T. Theodorsen, *Theory of Wing Sections of Arbitrary Shape*, NACA Report 411, 1931
 - I. H. Abbott, A. E. von Doenhoff, L. S. Stivers, *Summary of Airfoil Data*, NACA Report 824, 1945
+- L. Prandtl, *Tragflügeltheorie*, 1918, for the lifting line, and F. W. Lanchester, *Aerodonetics*, 1908, for the phugoid
+- K. G. Pratt, *A Revised Formula for the Calculation of Gust Loads*, NACA TN 2964, 1953
 - M. Drela, *XFOIL: An Analysis and Design System for Low Reynolds Number Airfoils*, 1989
 - D. Lednicer, [*The Incomplete Guide to Airfoil Usage*](https://m-selig.ae.illinois.edu/ads/aircraft.html), for the aircraft
   named on the page

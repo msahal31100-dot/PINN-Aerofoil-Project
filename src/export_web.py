@@ -4,7 +4,7 @@
 
 Writes docs/model.js: the weights of both networks, the wind-tunnel points the page draws,
 and the accuracy numbers it quotes (taken from results/, never typed by hand).
-Run it after every training run, otherwise the page keeps using the old networks.
+Run it after every training run, otherwise the page keeps using the old networks, and again after src/check_flight.py.
 """
 import base64
 import json
@@ -85,16 +85,36 @@ def accuracy_section():
             [f"{s['test_cl_mae']:.3f}", f"average error in lift coefficient against XFoil, on {s['test_airfoils']:.0f} sections up to {config.LAST_TESTED} kept out of training. In drag it is {s['test_cd_mape']:.1f}%"],
             [f"{s['flow_cl_mean_error']:.4f}", "average error of the flow network in ideal lift coefficient against the exact solution, on 100 airfoils it never saw"],
         ],
+        "flight": flight_section(),
         "limits": [
             "After the stall. Up to there the lift curve is corrected with wind-tunnel data. Past it the numbers go over to those of a flat plate, which is only a rough guide.",
             "Air that has broken away. The point where it leaves the surface is worked out from the lost lift. The grey wake behind it is a sketch.",
             "High speed. Compressibility is left out, so keep below about 100 m/s (Mach 0.3).",
-            "Whole wings. This is a 2D section. A real wing loses some lift and gains drag at its tips.",
+            "Whole wings. The page works them out from their sections with Prandtl's lifting line: straight wings, no sweep, flaps, fuselage or propeller wash.",
+            "Flights. The aircraft climbs, dives and pitches, but never rolls or spins, and the pilot only holds an angle of attack. A real stall is rougher.",
             "Rough or dirty surfaces. The numbers are for a smooth, clean surface in calm air. Bugs, rivets and rain add drag and bring stall forward.",
             f"Other families. Only NACA 4-digit shapes with camber up to {offered['camber'][1]}%, camber position {offered['position'][0]}0 to "
             f"{offered['position'][1]}0% and thickness {offered['thickness'][0]} to {offered['thickness'][1]}%.",
         ],
     }
+
+
+def flight_section():
+    """The words and numbers of "The wing and the simulation", from src/check_flight.py. Left out until that has run."""
+    path = config.RESULTS_DIR / "wing_and_flight.json"
+    if not path.exists():
+        return []
+    checks = json.loads(path.read_text())
+    stall = checks["stall_knots"]
+    names = ", ".join(f"{name.replace('Cessna ', '')}: {page:g} instead of {handbook} knots" for name, (page, handbook) in stall.items())
+    worst = max(abs(page / handbook - 1) for page, handbook in stall.values())
+    gust = max(abs(page / formula - 1) for _, page, formula in checks["gust_load"])
+    page, theory = checks["phugoid_s"]
+    return [
+        [f"{100 * worst:.0f}%", f"largest error in the stall speed of three Cessnas with a NACA 2412 wing, against their handbooks. {names}"],
+        [f"{100 * gust:.0f}%", "largest difference between the load factor of a gust here and the formula that light aircraft are certified with, at three speeds"],
+        [f"{100 * abs(page / theory - 1):.0f}%", f"difference in the slow swing of height and speed that every aircraft has. Here it takes {page:.1f} s, by Lanchester's formula of 1908 {theory:.1f} s"],
+    ]
 
 
 def main():

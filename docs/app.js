@@ -1,13 +1,14 @@
-/* The page itself: the foils, the controls, the polars, the flow, the search and the exports.
+/* The page itself: the foils, the controls, the polars, the flow, the accuracy page and the exports.
  *
  * How it fits together
  *   state        what the user has chosen: the foils, which one is selected, the angle, the view
  *   changed()    asks for a redraw on the next animation frame
  *   refresh()    draws what is on screen, and nothing else, so the sliders stay smooth
  *
- * The maths is in engine.js, foil.js and air.js, the graphs in graph.js, the flow picture in flowview.js,
- * the export formats in files.js, small helpers in page.js and the tour in tour.js. Settings you may want
- * to edit are right below.
+ * The other tabs have files of their own: find.js, aircraft.js (Wing) and simulate.js. They get `lab`, further down, which
+ * holds what they share. The maths is in engine.js, foil.js, air.js, wing.js and flight.js, the graphs in graph.js, the flow
+ * picture in flowview.js, the export formats in files.js, small helpers in page.js and the tour in tour.js.
+ * Settings you may want to edit are right below, ready-made aircraft and scenarios in scenarios.js.
  */
 (function () {
   'use strict';
@@ -26,13 +27,16 @@
   const BEYOND_EXAMPLES = ['6409', '6412', '6424', '4430', '7415', '8318', '9312'];
   const MOST_FOILS = 6;                                       // one per colour in style.css
   const WARNING = 'calculated / extrapolated numbers, not actual test data';
+  const VIEWS = ['polars', 'point', 'find', 'wing', 'fly', 'accuracy'];
 
   // ================================================================ state
   const state = {
     foils: [], selected: 0, alpha: START.alpha,               // no foils: a blank page
-    view: 'polars',                                           // polars, point, find or accuracy
+    view: 'polars',                                           // one of VIEWS
     graph: 'lift',                                            // the one a phone shows
     air: { chord: 1, altitude: 0 },                           // what turns a Reynolds number into a speed
+    aircraft: { ...AIRCRAFT[0] },                             // shared by Find, Wing and Simulate
+    fly: null,                                                // the open scenario, see simulate.js
     show: { tunnel: true, stall: true, ideal: false, computed: false, colour: 'pressure', lines: true, arrows: false, transition: true },
   };
   let lastId = 0;
@@ -78,7 +82,7 @@
       const [name, re] = text.split('@');
       return { ...readNumber(name || ''), re: clip(1000 * re || START.re, RE_STEPS[0], RE_STEPS.at(-1)) };
     }).filter(shape => !shape.error);
-    const hasView = ['polars', 'point', 'find', 'accuracy'].includes(extra.v);
+    const hasView = VIEWS.includes(extra.v), craft = (extra.w || '').split(',').map(Number);
 
     if (foils.length) {
       state.foils = [];
@@ -88,23 +92,35 @@
     if (Number.isFinite(+extra.a)) state.alpha = clip(+extra.a, ALPHA.min, ALPHA.max);
     if (+extra.c > 0) state.air.chord = clip(+extra.c, 0.02, 20);
     if (+extra.h > 0) state.air.altitude = clip(+extra.h, 0, Air.HIGHEST);
+    if (craft.length === CRAFT_PARTS.length && craft.every(Number.isFinite) && craft.slice(0, 4).every(v => v > 0)) {
+      state.aircraft = Object.fromEntries(CRAFT_PARTS.map((key, i) => [key, craft[i]]));
+      const known = AIRCRAFT.find(a => CRAFT_PARTS.every(key => key === 'speed' || key === 'altitude' || a[key] === state.aircraft[key]));
+      if (known) state.aircraft.name = known.name;
+    }
+    if (foils.length) state.fly = FlyTab.read(extra) || state.fly;
     if (hasView) state.view = extra.v;
     return foils.length > 0 || hasView;
   }
 
+  const CRAFT_PARTS = ['mass', 'span', 'root', 'tip', 'straight', 'washout', 'rest', 'speed', 'altitude'];
   let addressTimer;
   function writeAddress() {
     clearTimeout(addressTimer);
     if (state.borrowed) return;                               // the tour's own foil is not the visitor's choice
-    addressTimer = setTimeout(() => {
-      const list = state.foils.map(f => `${f.data.name}@${Math.round(f.data.re / 1000)}`).join(',');
-      const at = state.foils.indexOf(selected()), view = state.view === 'polars' ? '' : `v=${state.view}`;
-      const { chord, altitude } = state.air, air = [chord === 1 ? '' : `c=${+chord.toFixed(3)}`, altitude ? `h=${Math.round(altitude)}` : ''];
-      const parts = list ? [list, `a=${state.alpha}`, view, at ? `s=${at}` : '', ...air] : [view];
-      const hash = parts.filter(Boolean).map((text, i) => (i ? '&' : '#') + text).join('');
-      if (hash !== location.hash) replaceAddress(hash || location.pathname + location.search);
-    }, 500);
+    addressTimer = setTimeout(putAddress, 500);
   }
+  function putAddress() {
+    const list = state.foils.map(f => `${f.data.name}@${Math.round(f.data.re / 1000)}`).join(',');
+    const at = state.foils.indexOf(selected()), view = state.view === 'polars' ? '' : `v=${state.view}`;
+    const { chord, altitude } = state.air, air = [chord === 1 ? '' : `c=${+chord.toFixed(3)}`, altitude ? `h=${Math.round(altitude)}` : ''];
+    const other = CRAFT_PARTS.some(key => state.aircraft[key] !== AIRCRAFT[0][key]) || ['wing', 'fly'].includes(state.view);
+    const craft = other ? [`w=${CRAFT_PARTS.map(key => +(+state.aircraft[key]).toPrecision(6)).join(',')}`] : [];
+    const parts = list ? [list, `a=${state.alpha}`, view, at ? `s=${at}` : '', ...air, ...craft, ...FlyTab.write(state)] : [view];
+    const hash = parts.filter(Boolean).map((text, i) => (i ? '&' : '#') + text).join('');
+    if (hash !== location.hash) replaceAddress(hash || location.pathname + location.search);
+  }
+  /** The address of what is on screen now, to copy. */
+  function link() { clearTimeout(addressTimer); putAddress(); return location.href; }
   function replaceAddress(address) {
     try { history.replaceState(null, '', address); } catch (_) { /* some frames do not allow it */ }
   }
@@ -169,8 +185,7 @@
     graphs.pressure.draw({ x: { min: 0, max: 100, step: 20 }, y: { min: -1.5, max: 1, step: 0.5, flip: true, format: short(1) } });
     $('rows').replaceChildren();
     $('legend').textContent = '\u00a0';                       // holds its line, so that nothing jumps when the first curve comes
-    if (document.activeElement !== field) field.value = '';
-    if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = 'Type four digits, or pick one from Examples.';
+    drawNumber();
   }
 
   function drawPolars() {
@@ -361,7 +376,8 @@
   }
 
   function drawWarning() {
-    const names = [...new Set(shownFoils().filter(f => f.data.beyond).map(f => f.data.name))];
+    const shown = DISPLAY[state.view] ? shownFoils() : state.foils.length ? [selected()] : [];           // a wing has one airfoil
+    const names = [...new Set(shown.filter(f => f.data.beyond).map(f => f.data.name))];
     $('warning').hidden = !names.length;
     if (names.length) $('warning').replaceChildren(node('i', { class: 'warn' }),
       node('span', {}, node('b', {}, `NACA ${names.join(', ')}: ${WARNING}.`), ` Test data here ends at ${MODEL.tested.last}.`));
@@ -463,12 +479,20 @@
     node('optgroup', { label: `Beyond ${MODEL.tested.last}, calculated only` }, ...BEYOND_EXAMPLES.map(example)));
   $('known').addEventListener('change', () => { reshape(readNumber($('known').value)); $('known').value = ''; });
 
+  function drawNumber() {
+    if (!state.foils.length) {
+      if (document.activeElement !== field) field.value = '';
+      if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = 'Type four digits, or pick one from Examples.';
+      return;
+    }
+    if (document.activeElement !== field) field.value = selected().data.name;
+    if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = describe(selected().data);
+    $('number-sample').replaceChildren(sampleOf(selected()));
+  }
+
   function drawSettings() {
     const entry = selected(), f = entry.data, now = f.at(state.alpha), { stall } = f.polar;
     for (const update of updates) update();
-    if (document.activeElement !== field) field.value = f.name;
-    if (!field.hasAttribute('aria-invalid')) $('naca-note').textContent = describe(f);
-    $('number-sample').replaceChildren(sampleOf(entry));
 
     // The shape with its camber line, 300 units wide and stretched to the column.
     const size = 292, height = Math.round(Math.max(44, (f.shape.t + 0.6 * f.shape.m) * size + 14)), middle = height / 2 + 0.55 * f.shape.m * size;
@@ -520,11 +544,16 @@
   }
 
   // ================================================================ views and drawing
+  const TABS = {                                              // what draws the tabs that have a file of their own
+    find: () => findTab.draw(), wing: () => { hangar.update(); if (state.foils.length) wingTab.draw(); },
+    fly: () => { hangar.update(); flyTab.draw(); },
+  };
+  const STAGED = ['polars', 'point', 'wing', 'fly'];          // tabs with graphs on the left and controls on the right
   function openView(view) {
     state.view = document.body.dataset.view = view;
     for (const b of $('views').children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     for (const part of document.querySelectorAll('[data-in]')) part.hidden = !part.dataset.in.split(' ').includes(view);
-    $('stage').hidden = !DISPLAY[view];
+    $('stage').hidden = !STAGED.includes(view);
     drawDisplay();
     if (view === 'accuracy') drawAccuracy();
     refresh();
@@ -549,103 +578,22 @@
     document.body.classList.toggle('blank', blank);           // style.css hides the table and the sliders
     $('open-export').disabled = blank;
     if (blank || state.view !== 'polars') document.body.classList.remove('keyed');
+    document.body.classList.toggle('no-scenario', !state.fly);
     writeAddress();
-    if (!DISPLAY[state.view]) return;                         // the search and the accuracy page do not depend on the foils
-    drawWarning();
-    if (blank) { drawBlank(); return; }
-    if (state.view === 'polars') drawPolars(); else drawPoint();
-    drawTable(); drawSettings();
+    if (STAGED.includes(state.view)) drawWarning();
+    if (blank && DISPLAY[state.view]) { drawBlank(); return; }
+    if (STAGED.includes(state.view)) drawNumber();
+    if (state.view === 'polars') drawPolars(); else if (state.view === 'point') drawPoint(); else if (TABS[state.view]) TABS[state.view]();
+    if (DISPLAY[state.view]) { drawTable(); drawSettings(); }
   }
 
-  // ================================================================ find a foil
-  const kinds = [$('by-wing'), $('by-lift')];
-  kinds.forEach((button, i) => button.addEventListener('click', () => {
-    kinds.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-    $('fields-wing').hidden = i === 1; $('fields-lift').hidden = i === 0;
-  }));
-
-  /** Every section in the thickness range that gives the lift with room to spare, least drag first. */
-  async function search({ cl, re, thin, thick, room, beyond }) {
-    const found = [], [p0, p1] = MODEL.range.position, shapes = [];
-    for (let c = MODEL.range.camber[0]; c <= MODEL.range.camber[1]; c++) {
-      for (let p = c ? p0 : 4; p <= (c ? p1 : 4); p++) {
-        for (let t = thin; t <= Math.min(thick, thickest(c, p)); t++) shapes.push({ camber: c, position: p, thickness: t, re });
-      }
-    }
-    let pause = performance.now();
-    for (const shape of shapes) {
-      if (performance.now() - pause > 30) {                   // let the page breathe
-        await new Promise(done => setTimeout(done));
-        pause = performance.now();
-      }
-      const f = new Foil(shape);
-      if (f.beyond && !beyond) continue;
-      const { rows, stall, last } = f.polar, k = rows.findIndex((r, i) => i > 0 && rows[i - 1].cl <= cl && r.cl >= cl);
-      if (k < 1) continue;                                    // a real section does not reach this lift
-      const a = rows[k - 1], b = rows[k], alpha = a.alpha + (cl - a.cl) / (b.cl - a.cl) * (b.alpha - a.alpha);
-      const left = Math.min(stall.alpha, last) - alpha;       // degrees up to stall, or up to where the answers end
-      if (left >= room) found.push({ f, alpha, now: f.at(alpha), room: left });
-    }
-    return found.sort((a, b) => a.now.cd - b.now.cd);
-  }
-
-  /** What the form asks for, or a sentence about what is wrong with it. */
-  function readForm() {
-    const n = id => parseFloat($(id).value), [low, high] = MODEL.range.thickness, byLift = $('fields-wing').hidden, speed = n('f-speed') / 3.6;
-    const job = {
-      cl: byLift ? n('f-cl') : 2 * n('f-mass') * Air.GRAVITY / (Air.at(0).density * speed ** 2 * n('f-area')),
-      re: byLift ? n('f-re') * 1e6 : Air.reynolds(speed, n('f-chord'), 0),
-      thin: Math.round(clip(n('f-thin'), low, high)), thick: Math.round(clip(n('f-thick'), low, high)),
-      room: Math.max(0, n('f-room')), beyond: $('f-beyond').checked,
-    };
-    if (![job.cl, job.re, job.thin, job.thick, job.room].every(Number.isFinite)) return 'Fill in every field with a number.';
-    if (job.thin > job.thick) return 'The thinnest has to be smaller than the thickest.';
-    if (job.re < 0.8 * RE_STEPS[0] || job.re > 1.1 * RE_STEPS.at(-1)) {
-      return `That is a Reynolds number of ${reText(job.re)}. The networks know 200 000 to 10 million, so change the speed or the chord.`;
-    }
-    return job;
-  }
-
-  let searches = 0;
-  $('find-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const job = readForm(), table = document.querySelector('#find table'), mine = ++searches;
-    table.hidden = true;
-    if (typeof job === 'string') { $('find-note').textContent = job; return; }
-    $('find-note').textContent = 'Checking every number …';
-    const found = await search(job);
-    if (mine !== searches) return;                            // a newer search has started
-
-    const need = `The wing needs a lift coefficient of ${fixed(job.cl, 2)} at Reynolds number ${reText(job.re)}.`;
-    if (!found.length) {
-      $('find-note').textContent = `${need} No section between ${job.thin}% and ${job.thick}% does that with ${job.room}° to spare. `
-        + 'Try less room before stall, more wing area or more speed.';
-      return;
-    }
-    $('find-note').textContent = `${need} ${found.length} ${found.length === 1 ? 'section' : 'sections'} can do it. Least drag first.`;
-    const best = found.slice(0, 10), tested = found.find(m => m.f.tunnel);
-    if (tested && !best.includes(tested)) best.push(tested);  // always one with wind-tunnel data, if any fits
-    $('matches').replaceChildren(...best.map(m => matchRow(m, job)));
-    table.hidden = false;
-  });
-
-  function matchRow({ f, alpha, now, room }, job) {
-    const thumb = drawing('0 0 64 26', '', `<path d="${outlinePath(f.shape, 60, 2, 15)}"/>`);
-    const tag = f.tunnel ? node('small', {}, 'wind-tunnel data') : f.beyond ? node('small', { class: 'amber', title: WARNING }, 'calculated only') : '';
-    const row = node('tr', {},
-      node('th', { class: 'name', scope: 'row' }, thumb, f.name, tag),
-      ...[degrees(alpha), fixed(now.cd, 4), fixed(job.cl / now.cd, 0)].map(text => node('td', {}, text)),
-      node('td', { class: 'wide' }, fixed(now.cm, 3)), node('td', {}, `${Math.floor(room)}°`),
-      node('td', { class: 'end' }, node('button', { type: 'button' }, 'Open')));
-    row.addEventListener('click', () => {
-      const re = clip(Math.round(job.re / 1e4) * 1e4, RE_STEPS[0], RE_STEPS.at(-1));
-      const shape = { five: f.five, camber: f.camber, position: f.position, thickness: f.thickness, re };
-      if (state.foils.length < MOST_FOILS) addFoil(shape); else reshape(shape);
-      setAlpha(alpha);
-      openView('polars'); scrollTo(0, 0);
-    });
-    return row;
-  }
+  // ================================================================ the tabs that have a file of their own
+  const lab = {
+    state, selected, changed, reshape, setAlpha, openView, colourOf, cssColour, link,
+    /** Add a foil, or put it in place of the selected one when the list is full. */
+    addOrReplace: shape => { if (state.foils.length < MOST_FOILS) addFoil(shape); else reshape(shape); },
+  };
+  const hangar = new Hangar(lab), wingTab = new WingTab(lab, hangar), flyTab = new FlyTab(lab, hangar), findTab = new FindTab(lab, hangar);
 
   // ================================================================ export
   $('open-export').addEventListener('click', () => {
@@ -658,7 +606,13 @@
 
     $('export-title').textContent = `Export NACA ${f.name}`;
     $('export-note').replaceChildren(...(f.beyond ? [node('i', { class: 'warn' }), node('span', {}, `NACA ${f.name}: ${WARNING}. The polar, the table and the picture say so too.`)] : []));
-    $('exports').replaceChildren(
+    const own = {                                              // what only the open tab can give
+      wing: () => [item('This wing', ['Level flight at every speed: angle, drag, power and glide. For Excel or Python.'],
+        { Save: () => save(Files.wing(hangar.craft()), `${name}_wing.csv`), Copy: () => copy(Files.wing(hangar.craft(), '\t')) })],
+      fly: () => state.fly ? [item('This simulation', [`Twenty rows for every second, ${flyTab.run.rows.length} in all. For Excel or Python.`],
+        { Save: () => save(Files.run(flyTab.run.rows, flyTab.flying), `${name}_simulation.csv`), Copy: () => copy(Files.run(flyTab.run.rows, flyTab.flying, '\t')) })] : [],
+    }[state.view];
+    $('exports').replaceChildren(...(own ? own() : []),
       item('Outline for XFLR5 and XFOIL', ['The .dat file. Open this one first.'],
         { Save: () => save(Files.outline(f), `${name}.dat`), Copy: () => copy(Files.outline(f)) }),
       item('Polar for XFLR5', [`At Reynolds ${reText(f.re)}. In XFLR5: Polars, Import XFoil Polar.`],
@@ -689,7 +643,9 @@
     const { trust, windTunnel } = MODEL;
     $('trust-intro').textContent = trust.intro; $('trust-beyond').textContent = trust.beyond;
     $('cap-measured').textContent = trust.pressureCaption; $('cap-clmax').textContent = trust.clmaxCaption;
-    $('facts').replaceChildren(...trust.facts.map(([value, text]) => node('div', {}, node('dt', {}, value), node('dd', {}, text))));
+    for (const [host, facts] of [['facts', trust.facts], ['flight-facts', trust.flight]]) {
+      $(host).replaceChildren(...facts.map(([value, text]) => node('div', {}, node('dt', {}, value), node('dd', {}, text))));
+    }
     $('limits').replaceChildren(...trust.limits.map(text => node('li', {}, text)));
 
     const foil = new Foil({ camber: 0, position: 4, thickness: 12, re: 2.88e6 }), { x, cp } = foil.flow.surfacePressure(foil.pressureAngle(10));
@@ -711,7 +667,7 @@
     const now = root.dataset.theme || (darkSystem.matches ? 'dark' : 'light');
     root.dataset.theme = now === 'dark' ? 'light' : 'dark';
   });
-  const recolour = () => { picture.colours(); changed(); };
+  const recolour = () => { picture.colours(); flyTab.picture.colours(); changed(); };
   darkSystem.addEventListener('change', recolour);
   new MutationObserver(recolour).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   isPhone.addEventListener('change', changed);

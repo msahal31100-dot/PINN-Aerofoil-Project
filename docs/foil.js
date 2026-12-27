@@ -137,6 +137,24 @@
       return ['stalled', 'unknown'].includes(this.condition(alpha)) ? alpha : this.flow.matchingAngle(this.at(alpha).cl);
     }
 
+    /** Angle, drag and degrees left before the stall at one lift coefficient, or null if this section cannot give it. Looks at every
+     *  second degree only, so that all sections together take a second or two. The numbers are close to those of `polar`, not the same. */
+    glance(cl) {
+      const rows = [];
+      for (let a = -8; a <= 20; a += 2) rows.push(this.computed(a));
+      const range = E.dataRange(rows), nothing = { alpha: NaN, cl: NaN };
+      if (!range) return null;
+      const stall = E.stall(rows, this.shape.t, (this.five ? MODEL.five : MODEL).stall), real = new E.RealCurve(rows, [stall, nothing], this.shape, MODEL.stall.bendFrom);
+      const read = (alpha, key) => E.interpolate(alpha, rows.map(r => r.alpha), rows.map(r => r[key]));
+      const lift = alpha => real.at(alpha, { cl: read(alpha, 'cl'), cd: 1 }).cl;
+      let low = rows[range[0]].alpha, high = Number.isNaN(stall.alpha) ? rows[range[1]].alpha : stall.alpha;
+      const end = high;
+      if (lift(low) > cl || lift(high) < cl) return null;
+      for (let i = 0; i < 14; i++) { const middle = (low + high) / 2; if (lift(middle) < cl) low = middle; else high = middle; }
+      const alpha = (low + high) / 2;
+      return { alpha, cd: this.computed(alpha).cd, room: end - alpha };
+    }
+
     /** The numbers people look for first, or null if XFoil has no answer at any angle. */
     get key() {
       if (this._key !== undefined) return this._key;

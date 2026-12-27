@@ -16,7 +16,7 @@
   const GREETING = {
     title: 'Welcome to the NACA airfoil lab',
     text: 'An airfoil is the shape you see when you slice through a wing. Here you can try nearly 1,900 of them, '
-      + 'tilt them into the wind, and see the lift, the drag and the air around them.',
+      + 'see the air around them, put them on an aircraft and fly it into a stall or a gust.',
     note: 'A quick tour takes about a minute.',
   };
 
@@ -41,12 +41,12 @@
       view: 'polars', target: '#stage', title: 'Read the graphs',
       text: 'Each line is one airfoil and the dot is your angle. Lift holds the aircraft up, drag slows it down, and lift / drag '
         + 'says how efficient the wing is. Open circles are wind-tunnel measurements.',
-      note: 'Drag along a graph to change the angle.',
+      note: 'Drag along a graph to change the angle. Add a foil compares up to six.',
       onPhone: { note: 'Tap Drag or Lift / drag for another graph.' },
     },
     {
       view: 'point', target: '#flow-picture', also: '#views [data-view="point"]', title: 'See the air',
-      text: 'Operating point shows the air around the airfoil. Blue air pulls on the wing and orange air pushes. '
+      text: 'Flow shows the air around the airfoil. Blue air pulls on the wing and orange air pushes. '
         + 'More pull on top than below is what lifts it.',
     },
     {
@@ -56,10 +56,11 @@
       onPhone: { target: '#row-thickness', also: '#flow-picture, #warning' },
     },
     {
-      view: 'polars', target: 'header', also: '.below', title: 'There is more',
-      text: 'Add a foil compares up to six airfoils. Up here, Find a foil suggests airfoils for an aircraft, '
-        + 'and Accuracy shows how close all this is to a real wind tunnel.',
+      view: 'fly', target: '#stage', also: 'header', title: 'Fly it',
+      text: 'Simulate lets something happen to a whole aircraft: a stall, a gust, or a scenario you make up. Find suggests airfoils for a job, '
+        + 'Wing shows the whole wing, and Accuracy compares all this with real tests.',
       note: 'Now it is your turn. The ? starts this tour again.',
+      onPhone: { target: 'header', also: null },               // the list under the card stays dark, so that the card stands out
     },
   ];
 

@@ -121,7 +121,48 @@ one rule in three places: `beyond_tests()` in [`src/naca.py`](src/naca.py) for P
 checks that both agree. The networks were trained on XFoil out to 9% camber and 40% thickness, so they do not have to extrapolate there. The stall
 estimate does: beyond 24% it keeps the values of the 24% sections.
 
-## 6. What did not work, and what changed because of it
+## 6. The whole wing
+
+A section is a wing without ends. A real wing has tips, and there air slips from the high pressure below to the low pressure above. The whirl this
+leaves behind bends the air downwards in front of the whole wing. So every part of the wing meets the air at a smaller angle than the pilot sees,
+makes less lift, and its lift points a little backwards. That backwards part is the *induced drag*, and it exists without any friction.
+
+[`docs/wing.js`](docs/wing.js) does this in two steps:
+
+1. **Prandtl's lifting line** (1918) gives the angle the air is bent down by, for 24 strips from the tip to the middle. The lift along the span is written
+   as a sum of sines, and each strip gives one equation. For a given wing the answer is a pattern: so many degrees at each strip per unit of lift.
+2. **Each strip then behaves like its section** at the angle that is left, with the stall, the drag and the Reynolds number of that strip. The lift of the wing is
+   the value for which all strips together give the lift that caused the bending. Halving an interval 22 times finds it.
+
+The usual textbook version stops being true near the stall, because it takes lift as a straight line. This one does not, so it can say where the wing lets go first:
+in the middle, where the ailerons keep working, or near the tips, where they do not. Washout (a tip turned nose down) moves the stall inwards.
+
+What the aircraft adds is its weight and the drag of everything that is not wing. That is one number, the drag area `rest`: drag divided by dynamic pressure. The values
+of the ready-made aircraft were chosen so that their cruise speed comes out right.
+
+**Is it right?** A wing made of 300 horseshoe vortices, written separately in the tests, gives the same lift slope within 3%. Three Cessnas have a NACA 2412 wing and a handbook to compare with.
+The 152 stalls at 46 knots here and at 48 in the handbook. A real wing has rivets, joints and a fuselage in the middle, so it stalls a little sooner. The 172 stalls at 54.2 (handbook 53) and the
+182 at 59.5 (handbook 54). Later models of those two have a rounder leading edge, which delays the stall, and the page does not know about it.
+
+## 7. The simulation
+
+[`docs/flight.js`](docs/flight.js) moves an aircraft through time in steps of 0.01 s with the Runge-Kutta method. It knows five things: speed along and up, pitch, how fast
+the pitch changes, and position. Lift, drag, weight and propeller pull give the acceleration (Newton), the wing table gives lift and drag.
+
+- **The pilot holds an angle of attack,** not a stick position. The aircraft gets there in a damped swing, like a stable one does. Its frequency grows with speed and
+  falls with size: 0.12 V / chord in rad/s, so one swing of a Cessna 172 in cruise takes 1.4 s. The 0.12 is a typical value, not a measured one.
+- **The engine gives constant power.** 100% is what level flight at the start needs. The pull is power divided by speed.
+- **Lift comes a little late.** When the angle jumps, the full lift needs the wing to fly about one chord. That stands for Wagner's (1925) and Küssner's (1936) curves.
+- **A gust** is rising air that swells and fades once, (1 − cos), the shape in the certification rules for light aircraft.
+- **In the wind tunnel** nothing moves by itself. The angle and the speed are what the scenario says, and the forces follow.
+
+**Is it right?** Left alone, all example aircraft fly straight on for 20 s. A gust gives the load factor of the certification formula within 2%. After a push, height and speed swing slowly
+up and down (the phugoid). One swing takes 24.7 s at 55 m/s, and Lanchester's formula of 1908, π√2 V/g, says 24.9 s. `python -m src.check_flight` repeats these checks.
+
+**What it leaves out.** Rolling, yawing and spinning. The tail as a part of its own. The shaking of a stalled wing, and the extra lift a wing has for a moment when it is pulled
+up very fast (dynamic stall). So it shows what happens and roughly how much, and it does not replace a flight test.
+
+## 8. What did not work, and what changed because of it
 
 The numbers in this table are from the time of each change. Most were measured on the first, narrower range, NACA 0006 to 6624.
 
@@ -136,8 +177,10 @@ The numbers in this table are from the time of each change. Most were measured o
 | Training the PINN on every shape up to 9740 | The loss stopped falling after 30 steps. The worst 1% of the shapes held 93% of it: thick sections with the camber at 20%, whose lower surface folds or almost does | Those shapes are left out, and half of the rest comes from the core |
 | 16,000 points in every Levenberg-Marquardt step | Late in training the loss fell on those points and rose on other airfoils: the network was memorising them | 12,000 points at first, 40,000 at the end, new ones every 5 steps |
 | Stall where the computed lift reaches the measured maximum | Right lift, but 3 degrees too early on average, because the real curve bends over before it stalls | Angle and lift are calibrated separately |
+| Whole wing worked out in every step of a simulation | 26 s of flight took 1.3 s to compute, too slow to follow a slider or a typed number | A table of the wing at 91 angles, filled for the speeds that come up. The same flight takes 0.04 s |
+| Angles added up without a limit in the simulation | Past the top of a loop the angle of attack was a full turn off, and the forces with it | Angles are kept between −180 and 180, and a run stops when the aircraft flies sideways |
 
-## 7. The web page
+## 9. The web page
 
 The layout follows XFLR5: polars in one view, one operating point in another, everything you can change in a column on the right. The table of
 foils under the graphs comes from QBlade, the sliders with a field to type in from OpenVSP, one job per tab from JavaFoil. No code or pictures
@@ -148,10 +191,14 @@ were taken from any of them.
 - **Streamlines are contour lines.** The PINN gives the stream function, and a streamline is a line on which it keeps its value. So the page
   draws them like height lines on a map, with no particles to trace.
 - **Rough while you drag, fine when you stop.** The picture uses fewer cells while a slider moves and is redrawn 0.14 seconds after it stops.
+- **The map checks every airfoil.** For one job the search asks both networks about all 1,878 sections, 15 angles each, and colours them by drag. The best 30 are then worked out
+  with their full curves.
+- **A scenario is a short text.** The address holds the airfoil, the aircraft and the events, so a link brings all of it back without a server. Saved scenarios
+  stay in the visitor's browser.
 - **The tour is one dark sheet with holes.** The holes are cut out of the sheet itself (`clip-path`), so the lit parts of the page can still be
   used. It looks before every frame whether something has moved, because a thicker airfoil pushes the sliders down.
 
-## 8. Questions worth being ready for
+## 10. Questions worth being ready for
 
 **Is it a PINN if one network learns from data?** The flow network is a PINN: no data, only physics. The viscous network is an ordinary
 data-driven surrogate that starts from it. Say it that way.
@@ -179,6 +226,9 @@ XFoil's frictionless mode on nine extreme shapes and agrees within 0.3% in lift.
 training. Wind-tunnel data. And tests such as "lift from pressure equals lift from circulation".
 
 **Where does it fail?** Near and past stall, at high speed, on dirty surfaces, and for shapes outside the trained range. The README lists the limits.
+
+**Why not a CFD simulation of the moving wing?** A stalling wing in CFD keeps a large computer busy for hours. Here a whole flight takes a tenth of a second in a
+browser, because the hard part, the section, is already in the networks, and the rest is Prandtl and Newton. The price is that everything unsteady is simplified.
 
 **Can I trust a number like 7430?** As a comparison between sections, with care. As a design value, no. It is what XFoil would say, and there is no
 measurement here to check XFoil on a section that thick and that strongly curved. The page says so every time.

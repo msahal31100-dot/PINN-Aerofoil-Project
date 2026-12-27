@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>NACA airfoil lab</title>
-<meta name="description" content="Compare NACA 4-digit airfoils: polars, surface pressure and the flow around them, from 0006 to 9740. Runs a physics-informed neural network in your browser.">
+<meta name="description" content="Polars, pressure and flow of NACA airfoils, whole wings, and flights over time: stall, gusts, engine failure. Runs a physics-informed neural network in your browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23277a78'/%3E%3Cpath fill='%23fff' d='M28.9 20.1L28.1 19.4L25.6 17.6L21.7 15.1L16.9 12.8L11.7 11.1L7.0 10.8L3.8 11.8L2.7 13.5L3.7 15.2L6.5 16.5L10.5 17.5L15.4 18.3L20.4 18.9L24.8 19.5L27.8 19.9z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body data-view="polars">
 <noscript>
@@ -18,8 +18,10 @@
   <h1>NACA airfoil lab</h1>
   <nav id="views" aria-label="Views">
     <button type="button" data-view="polars">Polars</button>
-    <button type="button" data-view="point">Operating point</button>
-    <button type="button" data-view="find">Find a foil</button>
+    <button type="button" data-view="point">Flow</button>
+    <button type="button" data-view="find">Find</button>
+    <button type="button" data-view="wing">Wing</button>
+    <button type="button" data-view="fly">Simulate</button>
     <button type="button" data-view="accuracy">Accuracy</button>
   </nav>
   <div class="tools">
@@ -50,7 +52,7 @@
     <p class="legend" id="legend"></p>
   </section>
 
-  <section data-in="point" aria-label="Operating point">
+  <section data-in="point" aria-label="Flow">
     <div id="flow-picture" role="img" aria-label="Flow around the selected foil">
       <p id="colour-key"></p>
       <label class="empty" for="naca"><span>Type a NACA number to see the air around it</span></label>
@@ -58,12 +60,64 @@
     <div id="graph-pressure"></div>
   </section>
 
+  <section id="wing" data-in="wing" aria-label="Whole wing">
+    <div class="invite" id="wing-invite">
+      <h2>Which aircraft?</h2>
+      <p>Pick one to start with and change every number. Or type a NACA number, and it becomes the airfoil of a light aircraft.</p>
+      <div class="offers" id="aircraft-offers"></div>
+    </div>
+    <div class="part" id="plan"><h3>The wing from above, and its lift</h3><svg role="img" aria-label="Wing planform with the lift along the span"></svg><p id="plan-note"></p></div>
+    <dl class="part facts" id="wing-facts"></dl>
+    <div id="graph-span"></div>
+    <div id="graph-speed"></div>
+  </section>
+
+  <section id="fly" data-in="fly" aria-label="Simulation">
+    <div class="invite" id="fly-invite">
+      <h2>What should happen?</h2>
+      <p>Pick a scenario and press play. Every number in it can be changed, and your own version can be saved and shared.</p>
+      <div class="offers" id="scenario-offers"></div>
+    </div>
+    <div id="fly-picture" role="img" aria-label="The airfoil and the air around it at this moment"><p id="fly-now"></p></div>
+    <div class="picker" id="fly-picker" role="group" aria-label="Graph"></div>
+    <div id="fly-path"></div>
+    <div class="strip"></div><div class="strip"></div><div class="strip"></div><div class="strip"></div>
+    <div id="player">
+      <button type="button" id="play" class="main">Play</button>
+      <span id="fly-time"></span>
+      <div class="track"><input id="fly-slider" type="range" aria-label="Time"></div>
+      <select id="fly-rate" aria-label="Playing speed"><option value="0.25">¼ speed</option><option value="1">real time</option><option value="2">2 × faster</option><option value="5">5 × faster</option></select>
+    </div>
+  </section>
+
   <!-- For sections past the wind-tunnel data. -->
   <p id="warning" role="status" hidden></p>
 </main>
 
+<!-- The scenario: which one, and what happens in it. -->
+<section id="scenario" data-in="fly" aria-label="Scenario">
+  <select id="scenario-pick" aria-label="Scenario"></select>
+  <p id="scenario-text"></p>
+  <div class="buttons"><button type="button" id="scenario-save">Save</button><button type="button" id="scenario-link">Copy link</button><button type="button" id="scenario-delete">Delete</button></div>
+</section>
+<section id="events" data-in="fly" aria-label="Events">
+  <div class="events-head">
+    <div class="switch" role="group" aria-label="Where it happens">
+      <button type="button" id="in-flight">In flight</button>
+      <button type="button" id="in-tunnel">In a wind tunnel</button>
+    </div>
+    <p id="fly-start"></p>
+    <label class="sentence">It runs for <input id="fly-duration" type="text" inputmode="decimal"> s.</label>
+  </div>
+  <ol id="event-list"></ol>
+  <div class="below">
+    <select id="event-add" aria-label="Add an event"></select>
+    <p id="fly-status" role="status"></p>
+  </div>
+</section>
+
 <!-- The number of the selected foil. -->
-<section id="number" data-in="polars point" aria-label="Selected foil">
+<section id="number" data-in="polars point wing fly" aria-label="Selected foil">
   <div class="number">
     <span id="number-sample"></span>
     <label for="naca">NACA</label>
@@ -75,6 +129,15 @@
 
 <!-- The numbers people look for first, for the selected foil. -->
 <dl id="key" data-in="polars" aria-label="Key numbers"></dl>
+
+<!-- The aircraft that the wing, the search and the simulation share. -->
+<aside id="aircraft" data-in="wing fly" aria-label="Aircraft">
+  <select id="aircraft-pick" aria-label="Aircraft"></select>
+  <div class="fields" id="aircraft-fields"></div>
+  <details><summary>More about the aircraft</summary><div class="fields" id="aircraft-details"></div></details>
+  <div class="fields" id="tunnel-fields"></div>
+  <p id="aircraft-note" role="status"></p>
+</aside>
 
 <!-- The foils being compared, with their numbers at the current angle. -->
 <section id="foils" data-in="polars point" aria-label="Foils">
@@ -121,12 +184,7 @@
       <button type="button" id="by-wing" aria-pressed="true">Weight and speed</button>
       <button type="button" id="by-lift" aria-pressed="false">Lift coefficient</button>
     </div>
-    <div class="fields" id="fields-wing">
-      <label>Weight <span><input id="f-mass" type="number" step="any" value="750">kg</span></label>
-      <label>Speed <span><input id="f-speed" type="number" step="any" value="180">km/h</span></label>
-      <label>Wing area <span><input id="f-area" type="number" step="any" value="15">m²</span></label>
-      <label>Chord <span><input id="f-chord" type="number" step="any" value="1.5">m</span></label>
-    </div>
+    <div class="fields" id="fields-wing"></div>
     <div class="fields" id="fields-lift" hidden>
       <label>Lift coefficient <span><input id="f-cl" type="number" step="any" value="0.5"></span></label>
       <label>Reynolds number <span><input id="f-re" type="number" step="any" value="3">million</span></label>
@@ -140,10 +198,18 @@
     <button type="submit" class="main">Find foils</button>
     <p id="find-note" role="status"></p>
   </form>
+  <div class="found">
+  <div id="map-pick" role="status" hidden></div>
+  <div id="map" hidden>
+    <h3>Every airfoil at this lift</h3>
+    <p class="map-key"><span><i class="ramp"></i>less to more drag</span><span><i class="void"></i>cannot do it</span><span><i class="frame"></i>wind-tunnel range</span></p>
+    <canvas tabindex="0" role="img" aria-label="Map of all airfoils, thickness across and camber up. Darker means less drag. Arrow keys move the choice."></canvas>
+  </div>
   <div class="matches"><table hidden>
     <thead><tr><th class="name" scope="col">Foil</th><th scope="col">Angle</th><th scope="col">Cd</th><th scope="col">Cl/Cd</th><th class="wide" scope="col">Cm</th><th scope="col">Before stall</th><th><span class="hidden">Open</span></th></tr></thead>
     <tbody id="matches"></tbody>
   </table></div>
+  </div>
 </section>
 
 <section id="accuracy" data-in="accuracy" aria-label="Accuracy" hidden>
@@ -153,7 +219,9 @@
     <figure><div id="graph-measured"></div><figcaption id="cap-measured"></figcaption></figure>
     <figure><div id="graph-clmax"></div><figcaption id="cap-clmax"></figcaption></figure>
   </div>
-  <dl id="facts"></dl>
+  <dl class="proofs" id="facts"></dl>
+  <h2>The wing and the simulation</h2>
+  <dl class="proofs" id="flight-facts"></dl>
   <h2>Beyond NACA 4424</h2>
   <p id="trust-beyond"></p>
   <h2>What it cannot do</h2>
@@ -166,6 +234,14 @@
   <p>Mohammed Sahal Shaikh <svg viewBox="0 0 160 9" aria-hidden="true"><path d="M0 8.5C30-2.5 96-1.5 160 8.5C95 .7 34 3.8 0 8.5Z"/></svg></p>
   <a href="https://msahal31100-dot.github.io/portfolio/" target="_blank" rel="noopener">See my portfolio</a>
 </footer>
+
+<dialog id="naming" aria-labelledby="naming-title">
+  <form method="dialog"><h2 id="naming-title">Save this scenario</h2><button aria-label="Close">×</button></form>
+  <label for="scenario-name">Name</label>
+  <input id="scenario-name" type="text" maxlength="60" autocomplete="off">
+  <p>It stays in this browser. To send it to someone, use Copy link.</p>
+  <button type="button" class="main" id="scenario-keep">Save</button>
+</dialog>
 
 <dialog id="export" aria-labelledby="export-title">
   <form method="dialog"><h2 id="export-title">Export</h2><button aria-label="Close">×</button></form>
@@ -193,15 +269,21 @@
 </div>
 
 <!-- Raise v here and at style.css after an edit. Browsers then fetch the new files instead of mixing them with old ones. -->
-<script src="model.js?v=8"></script>
-<script src="engine.js?v=8"></script>
-<script src="foil.js?v=8"></script>
-<script src="air.js?v=8"></script>
-<script src="page.js?v=8"></script>
-<script src="graph.js?v=8"></script>
-<script src="flowview.js?v=8"></script>
-<script src="files.js?v=8"></script>
-<script src="tour.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="model.js?v=9"></script>
+<script src="engine.js?v=9"></script>
+<script src="foil.js?v=9"></script>
+<script src="air.js?v=9"></script>
+<script src="wing.js?v=9"></script>
+<script src="flight.js?v=9"></script>
+<script src="scenarios.js?v=9"></script>
+<script src="page.js?v=9"></script>
+<script src="graph.js?v=9"></script>
+<script src="flowview.js?v=9"></script>
+<script src="files.js?v=9"></script>
+<script src="aircraft.js?v=9"></script>
+<script src="simulate.js?v=9"></script>
+<script src="find.js?v=9"></script>
+<script src="tour.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

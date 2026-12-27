@@ -4,6 +4,8 @@
  *   Files.polar(foil)           polar up to the stall, in the layout XFOIL writes and XFLR5 reads
  *   Files.points(foil, chord)   x y z points for CAD, chord in mm
  *   Files.table(foils)          every angle of every foil, as CSV
+ *   Files.run(rows, flying)     a simulation, one row per moment
+ *   Files.wing(craft)           level flight at every speed
  */
 (function (root) {
   'use strict';
@@ -61,5 +63,27 @@
     return rows.map(row => row.join(separator)).join('\n') + '\n';
   }
 
-  root.Files = { outline, polar, points, table };
+  /** Numbers in columns. `columns` gives each one a name with its unit and says where the value comes from. */
+  function sheet(columns, rows, separator) {
+    const text = value => typeof value === 'number' ? String(+value.toPrecision(6)) : value;
+    return [Object.keys(columns), ...rows.map(r => Object.values(columns).map(read => text(read(r))))].map(row => row.join(separator)).join('\n') + '\n';
+  }
+
+  const TUNNEL = {
+    time_s: r => r.t, alpha_deg: r => r.alpha, airspeed_m_s: r => r.speed, cl: r => r.CL, cd: r => r.CD, lift_N: r => r.lift, drag_N: r => r.drag,
+    stalled_share: r => r.stalled, gust_m_s: r => r.gust, reynolds: r => r.reynolds,
+  };
+  const FLIGHT = {
+    ...TUNNEL, pitch_deg: r => r.pitch, path_deg: r => r.path, climb_m_s: r => r.climb, height_gained_m: r => r.height, distance_m: r => r.distance,
+    load_factor: r => r.load, thrust_N: r => r.thrust, power_W: r => r.power, mass_kg: r => r.mass,
+  };
+  const run = (rows, flying, separator = ',') => sheet(flying ? FLIGHT : TUNNEL, rows, separator);
+
+  const LEVEL = {
+    speed_m_s: r => r.speed, speed_km_h: r => 3.6 * r.speed, alpha_deg: r => r.alpha, cl: r => r.CL, drag_N: r => r.drag, drag_from_lift_N: r => r.induced,
+    drag_of_wing_surface_N: r => r.profile, drag_of_the_rest_N: r => r.rest, power_W: r => r.power, glide_ratio: r => r.glide, load_factor_at_stall: r => r.most,
+  };
+  const wing = (craft, separator = ',') => sheet(LEVEL, craft.sweep.rows, separator);
+
+  root.Files = { outline, polar, points, table, run, wing };
 })(typeof window !== 'undefined' ? window : globalThis);

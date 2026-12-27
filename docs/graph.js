@@ -14,32 +14,39 @@
  * pick(v)    called with the value on that axis when the graph is pressed or dragged
  * read(v)    rows for the readout under the mouse: [{colour, name, value}]
  * hover      true for a graph that has a readout but nothing to pick
+ * head       an element to put in place of the title, for example a list to choose from
+ *
+ * graph.follow(x, [[y, colour], ...]) moves a line and dots through a finished graph without drawing it again.
  */
 (function (root) {
   'use strict';
   const round = v => Math.round(v * 10) / 10;
   const stroke = colour => colour === 'quiet' ? 'var(--soft)' : `var(--curve-${colour + 1})`;
   const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const PAD = { left: 46, right: 14, top: 12, bottom: 34 };
+  const PAD = { left: 46, right: 14, top: 12, bottom: 34 }, NARROW = 22;                     // px. A graph without a name on its x axis needs less room under it
   let clips = 0;
 
   class Graph {
     constructor(host, options) {
       Object.assign(this, { host, options, id: `clip-${++clips}` });
       host.classList.add('graph');
-      host.innerHTML = (options.title ? `<h3>${escape(options.title)}</h3>` : '')
-        + '<div class="plot"><svg role="img"></svg><div class="hair" hidden></div><div class="readout" hidden></div></div>';
-      [this.plot, this.svg, this.hair, this.readout] = ['.plot', 'svg', '.hair', '.readout'].map(q => host.querySelector(q));
+      host.innerHTML = (options.title && !options.head ? `<h3>${escape(options.title)}</h3>` : '')
+        + '<div class="plot"><svg role="img"></svg><div class="now" hidden></div><div class="hair" hidden></div><div class="readout" hidden></div></div>';
+      if (options.head) host.prepend(options.head);
+      [this.plot, this.svg, this.now, this.hair, this.readout] = ['.plot', 'svg', '.now', '.hair', '.readout'].map(q => host.querySelector(q));
       new ResizeObserver(() => this.render()).observe(this.plot);
       if (options.pick || options.hover) this.listen();
     }
+
+    /** Room under the grid. */
+    get foot() { return this.options.x ? PAD.bottom : NARROW; }
 
     draw(spec) { this.spec = spec; this.render(); }
 
     render() {
       const W = this.plot.clientWidth, H = this.plot.clientHeight, s = this.spec;
       if (!s || !W || !H) return;
-      const { x, y } = s, right = W - PAD.right, bottom = H - PAD.bottom;
+      const { x, y } = s, right = W - PAD.right, bottom = H - this.foot;
       const px = v => PAD.left + (v - x.min) / (x.max - x.min) * (right - PAD.left);
       const part = v => (v - y.min) / (y.max - y.min);
       const py = v => PAD.top + (y.flip ? part(v) : 1 - part(v)) * (bottom - PAD.top);
@@ -55,10 +62,12 @@
       for (const v of ticks(x)) {
         out.push(line(v === 0 && x.min < 0 ? 'zero' : 'grid', px(v), PAD.top, px(v), bottom), text(label(x, v), px(v), bottom + 15, 'middle'));
       }
-      for (const v of ticks(y)) {
-        out.push(line(v === 0 ? 'zero' : 'grid', PAD.left, py(v), right, py(v)), text(label(y, v), PAD.left - 7, py(v) + 4, 'end'));
-      }
-      out.push(text(this.options.x, right, H - 4, 'end'));
+      const up = ticks(y), close = up.length > 1 && Math.abs(py(up[1]) - py(up[0])) < 14;          // too flat for a number on every line
+      up.forEach((v, i) => {
+        out.push(line(v === 0 ? 'zero' : 'grid', PAD.left, py(v), right, py(v)));
+        if (!close || i % 2 === 0) out.push(text(label(y, v), PAD.left - 7, py(v) + 4, 'end'));
+      });
+      if (this.options.x) out.push(text(this.options.x, right, H - 4, 'end'));
       if (this.options.y) out.push(text(this.options.y, PAD.left + 6, PAD.top + 14));
 
       // The data, cut off at the edges of the grid.
@@ -86,6 +95,17 @@
       this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       this.svg.setAttribute('aria-label', this.options.title || this.options.y);
       this.svg.innerHTML = out.join('');
+      if (this.at) this.follow(...this.at);
+    }
+
+    follow(x, dots = []) {
+      const { now, W, H, spec } = this;
+      this.at = [x, dots];
+      now.hidden = !spec || !W || x < spec.x.min || x > spec.x.max;
+      if (now.hidden) return;
+      now.style.cssText = `left:${this.px(x)}px;top:${PAD.top}px;bottom:${this.foot}px`;
+      const top = PAD.top, low = H - this.foot;
+      now.innerHTML = dots.map(([y, colour]) => `<i style="top:${Math.max(top, Math.min(low, this.py(y))) - top}px;background:${stroke(colour)}"></i>`).join('');
     }
 
     // ---- pointing at the graph
@@ -94,7 +114,7 @@
       const value = e => {
         const box = plot.getBoundingClientRect(), { x, y } = this.spec;
         if (along === 'x') return clamp(x.min + (e.clientX - box.left - PAD.left) / (this.W - PAD.left - PAD.right) * (x.max - x.min), x);
-        return clamp(y.max - (e.clientY - box.top - PAD.top) / (this.H - PAD.top - PAD.bottom) * (y.max - y.min), y);
+        return clamp(y.max - (e.clientY - box.top - PAD.top) / (this.H - PAD.top - this.foot) * (y.max - y.min), y);
       };
       plot.classList.add('pickable', along, ...(this.options.pick ? [] : ['only-read']));
       // A mouse picks at once. A finger has to tap or to slide along the axis, so that scrolling the page past a graph changes nothing.
@@ -128,14 +148,14 @@
       const rows = v === null || !read ? null : read(v);
       hair.hidden = readout.hidden = !rows;
       if (!rows) return;
-      if (along === 'x') hair.style.cssText = `left:${this.px(v)}px;top:${PAD.top}px;bottom:${PAD.bottom}px;width:1px`;
+      if (along === 'x') hair.style.cssText = `left:${this.px(v)}px;top:${PAD.top}px;bottom:${this.foot}px;width:1px`;
       else hair.style.cssText = `top:${this.py(v)}px;left:${PAD.left}px;right:${PAD.right}px;height:1px`;
       const sample = colour => colour === undefined ? '' : `<i style="background:${stroke(colour)}"></i>`;
       readout.innerHTML = rows.map(r => `<p>${sample(r.colour)}${escape(r.name)} <b>${escape(r.value)}</b></p>`).join('');
       if (along === 'x') {
         const at = this.px(v), wide = readout.offsetWidth;
         readout.style.cssText = `top:${PAD.top}px;left:${at > this.W / 2 ? at - wide - 10 : at + 10}px`;
-      } else readout.style.cssText = `right:${PAD.right + 4}px;top:${Math.min(this.py(v) + 8, this.H - PAD.bottom - readout.offsetHeight)}px`;
+      } else readout.style.cssText = `right:${PAD.right + 4}px;top:${Math.min(this.py(v) + 8, this.H - this.foot - readout.offsetHeight)}px`;
     }
   }
 
